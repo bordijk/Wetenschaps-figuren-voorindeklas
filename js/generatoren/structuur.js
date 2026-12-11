@@ -8,6 +8,25 @@ const ST_VE={N:5,P:5,O:6,S:6,F:7,Cl:7,Br:7,I:7};                     // valentie
 const ST_ELS=['C','H','O','N','S','P','F','Cl','Br','I'];
 const ST_SIZE={S:[40,17],M:[52,21],L:[64,26]};                       // [bindingslengte, lettergrootte]
 const ST_NAAM={I:'jood'};
+// Groepen die je in één keer neerzet en die als één label getekend worden (–OH, niet –O–H).
+// t: tekst als de rest links zit, r: tekst als de rest rechts zit, v: aantal bindingen, f: atomen (voor de molecuulformule), n: naam
+const ST_GRP={
+  OH:{t:'OH',r:'HO',v:1,f:{O:1,H:1},n:'hydroxylgroep'},
+  NH2:{t:'NH_2',r:'H_2N',v:1,f:{N:1,H:2},n:'aminogroep'},
+  CH3:{t:'CH_3',r:'H_3C',v:1,f:{C:1,H:3},n:'methylgroep'},
+  CHO:{t:'CHO',r:'OHC',v:1,f:{C:1,H:1,O:1},n:'aldehydegroep'},
+  COOH:{t:'COOH',r:'HOOC',v:1,f:{C:1,O:2,H:1},n:'carboxylgroep'},
+  COO:{t:'COO',r:'COO',v:2,f:{C:1,O:2},n:'estergroep'},
+  OOC:{t:'OOC',r:'OOC',v:2,f:{C:1,O:2},n:'estergroep',btn:'–OOC–'},
+  CONH:{t:'CONH',r:'CONH',v:2,f:{C:1,O:1,N:1,H:1},n:'amidegroep'},
+  NHCO:{t:'NHCO',r:'NHCO',v:2,f:{C:1,O:1,N:1,H:1},n:'amidegroep',btn:'–NHCO–'},
+  C6H5:{t:'C_6H_5',r:'H_5C_6',v:1,f:{C:6,H:5},n:'fenylgroep'},
+  CN:{t:'CN',r:'NC',v:1,f:{C:1,N:1},n:'nitrilgroep',poly:1},
+  COOCH3:{t:'COOCH_3',r:'H_3COOC',v:1,f:{C:2,H:3,O:2},n:'methylestergroep',poly:1},
+  C6H4:{t:'C_6H_4',r:'C_6H_4',v:2,f:{C:6,H:4},n:'benzeenring',poly:1},
+};
+const stVal=el=>ST_GRP[el]?ST_GRP[el].v:ST_VAL[el];
+const stGrpBtn=k=>{const g=ST_GRP[k];return g.btn||(g.v===2?'–'+g.t.replace(/_/g,'')+'–':'–'+g.t.replace(/_/g,''))};
 const ST_LET={a:'abcdefghijklmnopqrstuvwxyz',A:'ABCDEFGHIJKLMNOPQRSTUVWXYZ',1:null};
 
 // Voorbeelden: [naam, atomen 'El x y;…', bindingen 'a-b' enkel, 'a=b' dubbel, 'a#b' drievoudig]. Ontbrekende H-atomen worden aangevuld.
@@ -32,6 +51,11 @@ const ST_LIB={
   propaanzuur:['propaanzuur','C 0 0;C 1 0;C 2 0;O 2 -1;O 3 0','0-1,1-2,2=3,2-4'],
   methylethanoaat:['methylethanoaat','C 0 0;C 1 0;O 1 -1;O 2 0;C 3 0','0-1,1=2,1-3,3-4'],
   ethylethanoaat:['ethylethanoaat','C 0 0;C 1 0;O 1 -1;O 2 0;C 3 0;C 4 0','0-1,1=2,1-3,3-4,4-5']},
+ 'Met groepen (–OH, –COOH)':{
+  ethanolG:['ethanol','C 0 0;C 1 0;OH 2 0','0-1,1-2'],propaan2olG:['propaan-2-ol','C 0 0;C 1 0;C 2 0;OH 1 1','0-1,1-2,1-3'],
+  ethaanzuurG:['ethaanzuur','C 0 0;COOH 1 0','0-1'],propaanzuurG:['propaanzuur','C 0 0;C 1 0;COOH 2 0','0-1,1-2'],
+  glycineG:['aminoethaanzuur (glycine)','NH2 0 0;C 1 0;COOH 2 0','0-1,1-2'],ethanalG:['ethanal','C 0 0;CHO 1 0','0-1'],
+  methylethanoaatG:['methylethanoaat','C 0 0;COO 1 0;C 2 0','0-1,1-2'],ethylethanoaatG:['ethylethanoaat','C 0 0;COO 1 0;C 2 0;C 3 0','0-1,1-2,2-3']},
  'Overige':{
   methaanamine:['methaanamine','C 0 0;N 1 0','0-1'],ethanal:['ethanal','C 0 0;C 1 0;O 1 -1','0-1,1=2'],
   propanon:['propanon','C 0 0;C 1 0;C 2 0;O 1 -1','0-1,1-2,1=3'],
@@ -41,7 +65,7 @@ const ST_LIB={
 const ST_FLAT=Object.assign({},...Object.values(ST_LIB));
 
 const ST0={atoms:[],bonds:[],nid:1,marks:[],sel:null,tool:'draw',el:'C',preset:'ethanol',view:'full',hMode:'show',lp:'none',size:'M',
-  label:'none',markStyle:'a',name:'',nameFor:'',title:'',caption:'',answer:'off'};
+  label:'none',gname:'off',markStyle:'a',name:'',nameFor:'',title:'',caption:'',answer:'off'};
 let sst;try{sst=JSON.parse(localStorage.getItem('sf.structuur')||'null')}catch(e){}
 const stNew=!sst;sst=Object.assign(clone(ST0),sst||{});sst.sel=null;
 let stHist=[],stNote='';
@@ -59,7 +83,7 @@ function stDel(id){sst.atoms=sst.atoms.filter(a=>a.id!==id);sst.bonds=sst.bonds.
 function stSave(){stHist.push(JSON.stringify({atoms:sst.atoms,bonds:sst.bonds,nid:sst.nid,marks:sst.marks}));if(stHist.length>60)stHist.shift()}
 function stUndo(){const h=stHist.pop();if(h){Object.assign(sst,JSON.parse(h));sst.sel=null}}
 // H die aan precies één ander (niet-H) atoom vastzit: valt weg bij 'H-atomen weglaten' en wordt samengevoegd in CH₃
-function stTermH(a){if(a.el!=='H')return false;const nb=stNb(a.id);return nb.length===1&&stAt(nb[0].id).el!=='H'}
+function stTermH(a){if(ST_GRP[a.el])return false;if(a.el!=='H')return false;const nb=stNb(a.id);return nb.length===1&&stAt(nb[0].id).el!=='H'}
 
 const ST_DIRS=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];   // richting k ligt op k·45° (y naar beneden)
 const angSep=(a,b)=>{const d=((a-b)%360+360)%360;return Math.min(d,360-d)};
@@ -102,7 +126,7 @@ function stFrags(){const seen=new Set(),out=[];
   return out.sort((p,q)=>Math.min(...p.map(i=>stAt(i).x))-Math.min(...q.map(i=>stAt(i).x)));
 }
 // Molecuulformule: C, H, dan alfabetisch, bijv. 'C_{2}H_{6}O'
-function stFormula(ids){const c={};ids.forEach(id=>{const e=stAt(id).el;c[e]=(c[e]||0)+1});const ks=Object.keys(c).sort();
+function stFormula(ids){const c={};ids.forEach(id=>{const e=stAt(id).el,g=ST_GRP[e];if(g)for(const[k,n]of Object.entries(g.f))c[k]=(c[k]||0)+n;else c[e]=(c[e]||0)+1});const ks=Object.keys(c).sort();
   // zonder C: zoals in de les, dus H vooraan (H₂O, HCl) behalve bij N en P (NH₃, PH₃)
   const first=c.C?['C','H']:(c.N||c.P)?['N','P','H']:['H'];
   const ord=[...first.filter(k=>c[k]),...ks.filter(k=>!first.includes(k))];
@@ -115,12 +139,13 @@ if(stNew)stLoad(sst.preset);   // eerste bezoek: begin met ethanol
 function stCheck(){const w=[],bad=new Set();
   if(!sst.atoms.length){w.push('Er is nog niets getekend. Kies een voorbeeld of klik op het rooster.');return{w,bad}}
   const over={},under={};
-  sst.atoms.forEach(a=>{const v=ST_VAL[a.el];if(v==null)return;const n=stOrder(a.id);
+  sst.atoms.forEach(a=>{const v=stVal(a.el);if(v==null)return;const n=stOrder(a.id);
     if(n>v){bad.add(a.id);over[a.el]=(over[a.el]||0)+1}else if(n<v){bad.add(a.id);under[a.el]=(under[a.el]||0)+1}});
   const naam=e=>(EL.find(x=>x&&x[0]===e)||[0,ST_NAAM[e]||e])[1];
-  const zin=(e,c,wat)=>`${c===1?'Eén':c} ${e}-atoom${c>1?'en hebben':' heeft'} ${wat} bindingen (${naam(e)} vormt er ${ST_VAL[e]}).`;
+  const zin=(e,c,wat)=>{const g=ST_GRP[e];if(g)return `${c===1?'Eén':c} ${g.n}${c>1?'en hebben':' heeft'} ${wat} bindingen (de ${g.n} heeft er ${g.v}).`;
+    return `${c===1?'Eén':c} ${e}-atoom${c>1?'en hebben':' heeft'} ${wat} bindingen (${naam(e)} vormt er ${ST_VAL[e]}).`};
   for(const[e,c]of Object.entries(over))w.push(zin(e,c,'te veel'));
-  for(const[e,c]of Object.entries(under))w.push(zin(e,c,'te weinig')+(e==='H'?'':' Klik op ‘Vul H-atomen aan’ of maak een dubbele binding.'));
+  for(const[e,c]of Object.entries(under))w.push(zin(e,c,'te weinig')+(e==='H'||ST_GRP[e]?'':' Klik op ‘Vul H-atomen aan’ of maak een dubbele binding.'));
   return{w,bad};
 }
 
@@ -139,7 +164,12 @@ function stDraw(o){
   const P=new Map([...stPos()].map(([id,p])=>[id,{x:p.x*SX,y:p.y*S}]));
   // Labels: welk atoom krijgt welke tekst, en hoe ver steekt die links en rechts uit
   const L=new Map();
-  sst.atoms.forEach(a=>{const we=textW(a.el,F)/2;
+  sst.atoms.forEach(a=>{const we=textW(a.el,F)/2,g=ST_GRP[a.el];
+    // groep: de eerste letter staat op het roosterpunt (–OH), of de laatste als de rest rechts zit (HO–)
+    if(g){const heavy=stNb(a.id).map(n=>stAt(n.id));const rev=g.v===1&&heavy.length&&heavy.every(b=>b.x>a.x);
+      const txt=rev?g.r:g.t,w=textW(txt,F),wf=textW(txt.replace(/_./g,'')[rev?txt.replace(/_./g,'').length-1:0],F)/2;
+      L.set(a.id,g.v===2?{txt,anchor:'middle',dx:0,left:w/2,right:w/2,g}:
+        rev?{txt,anchor:'end',dx:wf,left:w-wf,right:wf,g}:{txt,anchor:'start',dx:-wf,left:wf,right:w-wf,g});return}
     if(o.grouped){if(stTermH(a))return;
       const nb=stNb(a.id).map(n=>stAt(n.id));const nH=nb.filter(stTermH).length,heavy=nb.filter(b=>!stTermH(b));
       const hs=nH?'H'+(nH>1?'_'+nH:''):'',wh=textW(hs,F);
@@ -175,6 +205,9 @@ function stDraw(o){
       if(o.lp==='dot'){const q=F*.17;s+=`<circle cx="${r1(cx+nx*q)}" cy="${r1(cy+ny*q)}" r="${r1(F*.1)}"/><circle cx="${r1(cx-nx*q)}" cy="${r1(cy-ny*q)}" r="${r1(F*.1)}"/>`}
       else{const q=F*.31;s+=`<line x1="${r1(cx+nx*q)}" y1="${r1(cy+ny*q)}" x2="${r1(cx-nx*q)}" y2="${r1(cy-ny*q)}" stroke="#000" stroke-width="${sw}"/>`}
       ext(cx-F*.35,cy-F*.35,cx+F*.35,cy+F*.35)});
+    if(l.g&&o.gname){const fs=F*.62,cx=p.x+(l.right-l.left)/2,down=occ.some(t=>t>45&&t<135),cy=down?p.y-F*.95:p.y+F*1.25;
+      s+=`<text x="${r1(cx)}" y="${r1(cy)}" font-size="${r1(fs)}" font-style="italic" text-anchor="middle" fill="#444">${l.g.n}</text>`;
+      const hw=textW(l.g.n,fs)/2;ext(cx-hw,cy-fs,cx+hw,cy+fs*.3)}
     const mi=o.marks?sst.marks.indexOf(id):-1;
     if(mi>=0){const d=freeDirs([...occ,...lpd],1,-10)[0],t=d*Math.PI/180,r=away(l,t,F*.62),cx=p.x+r*Math.cos(t),cy=p.y+r*Math.sin(t);
       const tx=letters?letters[mi%26]:String(mi+1),fs=F*.78;
@@ -196,7 +229,7 @@ function stSVG(opt){
   if(opt.caption){y+=24;body+=fmt(opt.caption,W/2,y,15,'middle')}
   return svgWrap(W,y+M,body);
 }
-const stOpt=()=>({grouped:sst.view==='grouped',hMode:sst.hMode,lp:sst.lp,marks:true,markStyle:sst.markStyle,label:sst.label,title:sst.title,caption:sst.caption});
+const stOpt=()=>({gname:sst.gname==='on',grouped:sst.view==='grouped',hMode:sst.hMode,lp:sst.lp,marks:true,markStyle:sst.markStyle,label:sst.label,title:sst.title,caption:sst.caption});
 function stWarn(){const{w,bad}=stCheck();lastWarn=w;
   if(sst.label==='name'&&sst.atoms.length&&!stName())lastWarn.push(sst.name.trim()?`Het molecuul is veranderd, dus ‘${sst.name.trim()}’ klopt misschien niet meer. Typ de naam opnieuw in.`:'Vul een naam in, of kies iets anders onder de figuur.');
   if(stNote){lastWarn.unshift(stNote);stNote=''}return bad}
@@ -224,7 +257,7 @@ function stClick(a,b,pt){
   if(b){stSave();b.o=b.o%3+1;return}                                   // enkel → dubbel → drievoudig → enkel
   if(pt){stSave();const s=sst.sel&&stAt(sst.sel);const n=stAdd(sst.el,pt.x,pt.y);
     if(s&&stAdj(s,n))sst.bonds.push({a:s.id,b:n.id,o:1});
-    sst.sel=n.el==='H'&&s?s.id:n.id;return}                             // na een H blijft het vorige atoom gekozen
+    sst.sel=(n.el==='H'||stVal(n.el)===1&&ST_GRP[n.el])&&s?s.id:n.id;return}   // na een H of –OH blijft het vorige atoom gekozen
   if(a){if(sst.sel===a.id){sst.sel=null;return}const s=sst.sel&&stAt(sst.sel);
     if(s&&stAdj(s,a)&&!stBond(s.id,a.id)){stSave();sst.bonds.push({a:s.id,b:a.id,o:1})}
     sst.sel=a.id;return}
@@ -240,7 +273,8 @@ function stPanel(){const t=sst.tool,sel=sst.sel&&stAt(sst.sel);
   let h=`<div class="sec"><h3>Molecuul</h3>
     <div class="row"><label for="stp">Begin met een voorbeeld</label><select id="stp" data-k="preset" data-rebuild><option value="">Kies een molecuul …</option>${Object.entries(ST_LIB).map(([g,l])=>`<optgroup label="${g}">${Object.entries(l).map(([id,v])=>`<option value="${id}" ${sst.preset===id?'selected':''}>${esc(v[0])}</option>`).join('')}</optgroup>`).join('')}</select></div>
     <div class="row"><span class="lab">Gereedschap</span>${seg('tool',[['draw','Tekenen'],['erase','Gum'],['mark','Letters']],t)}</div>
-    ${t==='draw'?`<div class="row"><span class="lab">Atoom${sel?' (verandert ook het gekozen atoom)':''}</span><div class="seg" role="group">${ST_ELS.map(e=>`<button type="button" data-act="el" data-val="${e}" aria-pressed="${sst.el===e}">${e}</button>`).join('')}</div></div>`:''}
+    ${t==='draw'?`<div class="row"><span class="lab">Atoom${sel?' (verandert ook het gekozen atoom)':''}</span><div class="seg" role="group">${ST_ELS.map(e=>`<button type="button" data-act="el" data-val="${e}" aria-pressed="${sst.el===e}">${e}</button>`).join('')}</div></div>
+    <div class="row"><span class="lab">Groep (in één keer, als –OH in plaats van –O–H)</span><div class="seg" role="group" style="flex-wrap:wrap">${Object.entries(ST_GRP).filter(([,g])=>!g.poly).map(([k,g])=>`<button type="button" data-act="el" data-val="${k}" aria-pressed="${sst.el===k}" title="${g.n}">${stGrpBtn(k)} <small style="opacity:.75">${g.n}</small></button>`).join('')}</div></div>`:''}
     <p class="hint" style="margin:0">${hint}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" data-act="fillH">Vul H-atomen aan</button><button class="btn" data-act="delH">Haal H-atomen weg</button>
@@ -249,6 +283,7 @@ function stPanel(){const t=sst.tool,sel=sst.sel&&stAt(sst.sel);
   <div class="sec"><h3>Weergave</h3>
     <div class="row"><span class="lab">Soort structuurformule</span>${seg('view',[['full','Volledig'],['grouped','Gegroepeerd (CH₃–CH₂–OH)']],sst.view)}</div>
     ${sst.view==='full'?`<div class="row"><span class="lab">Vrije elektronenparen</span>${seg('lp',[['none','Niet tonen'],['line','Streepjes'],['dot','Puntjes']],sst.lp)}</div>`:''}
+    <div class="row"><span class="lab">Namen van groepen in de figuur</span>${seg('gname',[['off','Niet tonen'],['on','Tonen (bijv. hydroxylgroep)']],sst.gname)}</div>
     <div class="row"><span class="lab">Grootte</span>${seg('size',[['S','Klein'],['M','Middel'],['L','Groot']],sst.size)}</div>
     <div class="row"><span class="lab">Onder de figuur</span>${seg('label',[['none','Niets'],['formula','Molecuulformule'],['name','Naam']],sst.label)}</div>
     <div class="row"><label for="stn">Naam</label><input type="text" id="stn" data-k="name" value="${esc(sst.name)}"></div>

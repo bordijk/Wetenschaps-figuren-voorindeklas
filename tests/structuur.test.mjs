@@ -75,3 +75,21 @@ test('H-atomen bij C=O met twee buren staan recht; naam vervalt na een wijziging
   assert.ok(app.lastWarn.some(t => t.includes('veranderd')));
   app.sst.label = 'none';
 });
+
+test('groepen: –OH en –COOH als één label, juiste formule en geen meldingen', () => {
+  for (const [id, f] of [['ethanolG', 'C_{2}H_{6}O'], ['ethaanzuurG', 'C_{2}H_{4}O_{2}'], ['glycineG', 'C_{2}H_{5}NO_{2}'], ['ethylethanoaatG', 'C_{4}H_{8}O_{2}']]) {
+    app.stLoad(id);
+    assert.equal(app.stFormulas(), f, id);
+    assert.equal(app.stCheck().w.length, 0, `${id}: ${app.stCheck().w}`);
+  }
+  app.stLoad('ethanolG');
+  const svg = app.buildST();
+  assert.match(svg, />OH</);                        // –OH, geen losse O en H
+  assert.ok(!app.sst.atoms.some(a => a.el === 'O'));
+  app.sst.gname = 'on';
+  assert.match(app.buildST(), /hydroxylgroep/);
+  app.sst.gname = 'off';
+  // groep met de rest rechts: HO–
+  app.stLoad('glycineG');
+  assert.match(app.buildST(), /H<\/tspan><tspan[^>]*>2<\/tspan><tspan[^>]*>N/);
+});
