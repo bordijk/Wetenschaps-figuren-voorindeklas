@@ -26,7 +26,8 @@ const ST_GRP={
   C6H4:{t:'C_6H_4',r:'C_6H_4',v:2,f:{C:6,H:4},n:'benzeenring',poly:1},
 };
 const stVal=el=>ST_GRP[el]?ST_GRP[el].v:ST_VAL[el];
-const stGrpBtn=k=>{const g=ST_GRP[k];return g.btn||(g.v===2?'–'+g.t.replace(/_/g,'')+'–':'–'+g.t.replace(/_/g,''))};
+const stSub=t=>t.replace(/_(\d)/g,(m,d)=>'₀₁₂₃₄₅₆₇₈₉'[d]);
+const stGrpBtn=k=>{const g=ST_GRP[k];return g.btn||(g.v===2?'–'+stSub(g.t)+'–':'–'+stSub(g.t))};
 const ST_LET={a:'abcdefghijklmnopqrstuvwxyz',A:'ABCDEFGHIJKLMNOPQRSTUVWXYZ',1:null};
 
 // Voorbeelden: [naam, atomen 'El x y;…', bindingen 'a-b' enkel, 'a=b' dubbel, 'a#b' drievoudig]. Ontbrekende H-atomen worden aangevuld.

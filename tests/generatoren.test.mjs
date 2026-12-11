@@ -6,7 +6,7 @@ const app = laadApp();
 const figuren = {
   deeltjes: ['buildSVG', 'panelHTML'], metaal: ['buildMetalSVG', 'metalPanelHTML'], bohr: ['buildBohr', 'bohrPanel'],
   lewis: ['buildLewis', 'lewisPanel'], atoombinding: ['buildATB', 'atbPanel'], energie: ['buildED', 'edPanel'],
-  opwarmcurve: ['buildOC', 'ocPanel'], reactie: ['buildRX', 'rxPanel'], structuur: ['buildST', 'stPanel'], botsing: ['buildBO', 'boPanel'], evenwicht: ['buildEQ', 'eqPanel'],
+  opwarmcurve: ['buildOC', 'ocPanel'], reactie: ['buildRX', 'rxPanel'], structuur: ['buildST', 'stPanel'], polymeer: ['buildPO', 'poPanel'], botsing: ['buildBO', 'boPanel'], evenwicht: ['buildEQ', 'eqPanel'],
 };
 
 for (const [id, [build, panel]] of Object.entries(figuren)) {

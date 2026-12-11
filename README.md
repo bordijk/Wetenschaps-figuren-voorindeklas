@@ -18,6 +18,7 @@ Generatoren voor scheikundefiguren voor toetsen en werkbladen. Je stelt een figu
 | Opwarm-/afkoelcurve | `#opwarmcurve` | `js/generatoren/opwarmcurve.js` |
 | Reactievergelijkingen | `#reactie` | `js/generatoren/reactie.js` |
 | Structuurformule-editor | `#structuur` | `js/generatoren/structuur.js` |
+| Polymeren en mechanismen | `#polymeer` | `js/generatoren/polymeer.js` |
 | Botsende-deeltjesmodel (simulatie) | `#botsing` | `js/generatoren/botsing.js` |
 | Dynamisch evenwicht (simulatie) | `#evenwicht` | `js/generatoren/evenwicht.js` |
 

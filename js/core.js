@@ -7,7 +7,7 @@ const GENS=[
  ['Grafieken',[['titratie','Titratiecurve'],['opwarmcurve','Opwarm-/afkoelcurve'],['energie','Energiediagram'],['halveringstijd','Halveringstijd'],['lijnspectrum','Lijnspectrum'],['massaspectrum','Massaspectrum'],['pes','Foto-elektronspectrum']]],
  ['Atoombouw en binding',[['deeltjes','Deeltjesmodel'],['metaal','Metaalrooster'],['bohr','Bohr-model'],['nuclide','Nuclidenotatie'],['lewis','Lewisstructuur'],['atoombinding','Atoombinding'],['orbitaal','Orbitaaldiagram']]],
  ['Reacties',[['reactie','Reactievergelijkingen'],['botsing','Botsende-deeltjesmodel'],['evenwicht','Dynamisch evenwicht']]],
- ['Structuurformules',[['structuur','Structuurformule-editor']]]
+ ['Structuurformules',[['structuur','Structuurformule-editor'],['polymeer','Polymeren en mechanismen']]]
 ];
 
 /* Generatoren registreren zich hier (id uit GENS → functie die de generator opbouwt) */
