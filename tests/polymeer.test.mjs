@@ -90,3 +90,17 @@ test('editor: atomen, golfje, radicaal, haakjes en een vishaak tekenen', () => {
   assert.ok(!/NaN|undefined/.test(app.poView()));
   p.tool = 'draw';
 });
+
+test('golfje: liggend naast het atoom, dwars of als golvende binding', () => {
+  zet({ ptype: 'add', mono: 'propeen', show: 'poly', not: 'wave', units: 3 });
+  const paden = () => (app.buildPO().match(/<path d="M[^"]*Q[^"]*"/g) || []);
+  for (const endSt of ['tilde', 'cross', 'wavy']) { p.endSt = endSt; assert.equal(paden().length, 2, endSt); }
+  // liggend: het golfje loopt horizontaal (begin en eind op dezelfde hoogte), zonder rechte binding naar het eind
+  p.endSt = 'tilde';
+  const [m] = paden(); const nums = m.match(/-?[\d.]+/g).map(Number);
+  assert.equal(nums[1], nums[nums.length - 1]);
+  assert.notEqual(nums[0], nums[nums.length - 2]);
+  p.endSt = 'cross';
+  assert.equal(paden()[0].match(/-?[\d.]+/g).map(Number)[0], paden()[0].match(/-?[\d.]+/g).map(Number).at(-2), 'dwars: verticaal');
+  p.endSt = 'tilde';
+});

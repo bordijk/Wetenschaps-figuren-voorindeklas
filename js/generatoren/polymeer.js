@@ -59,12 +59,13 @@ const PO_MECH={
     t:[[5,2,'→'],[8,2,'+']],ar:[['b0-1','a1','f',1]]},
 };
 
-const PO0={mode:'poly',ptype:'add',mono:'etheen',diol:'glycol',zuur:'barn',amin:'hexdiam',een:'melkzuur',show:'rx',not:'wave',units:2,endSt:'cross',brkSt:'[',
+const PO0={mode:'poly',ptype:'add',mono:'etheen',diol:'glycol',zuur:'barn',amin:'hexdiam',een:'melkzuur',show:'rx',not:'wave',units:2,endSt:'tilde',endV:1,brkSt:'[',
   unitBox:'off',split:'off',mech:'prop1',
   M:null,sel:null,as:null,tool:'draw',el:'C',arrowH:'h',txt:'+',
   view:'full',lp:'none',size:'M',hMode:'show',markStyle:'a',gname:'off',label:'none',name:'',title:'',caption:'',blank:'none',answer:'off'};
 let pst;try{pst=JSON.parse(localStorage.getItem('sf.polymeer')||'null')}catch(e){}
-pst=Object.assign(clone(PO0),pst||{});pst.sel=null;pst.as=null;
+pst=Object.assign(clone(PO0),pst||{});if(!pst.endV){pst.endSt='tilde';pst.endV=1}   // liggend golfje is nu de standaard
+pst.sel=null;pst.as=null;
 let poHist=[],poNote='';
 const poEmpty=()=>({atoms:[],bonds:[],texts:[],arrows:[],brks:[],boxes:[],marks:[],nid:1});
 
@@ -227,17 +228,21 @@ function poDraw(M,o){
     M.atoms.forEach(a=>{const l=L.get(a.id);if(a.x===inn.x&&a.id!==ia&&l&&!l.pseudo){const e=P.get(a.id).x+(dir>0?l.right:-l.left)+dir*F*.35;x=dir>0?Math.max(x,e):Math.min(x,e)}});
     BX.set(k,x);if(at(io).el==='*'){const q=P.get(io),need=x+dir*F*.8;if(dir*(need-q.x)>0)P.set(io,{x:need,y:q.y})}});
   // Bindingen (een binding naar een golfje krijgt een golfje aan het eind)
-  M.bonds.forEach(b=>{if(!L.has(b.a)||!L.has(b.b))return;const A=at(b.a),Bb=at(b.b);if(hid(A)||hid(Bb)){const pa=P.get(b.a),pb=P.get(b.b),m=A.el==='~'||Bb.el==='~'?F*.62:0;ext(Math.min(pa.x,pb.x)-m,Math.min(pa.y,pb.y)-m,Math.max(pa.x,pb.x)+m,Math.max(pa.y,pb.y)+m);return}
+  M.bonds.forEach(b=>{if(!L.has(b.a)||!L.has(b.b))return;const A=at(b.a),Bb=at(b.b);const hb=hid(A)||hid(Bb);
     const pa=P.get(b.a),pb=P.get(b.b),fd=fade(A)||fade(Bb);
     const len=Math.hypot(pb.x-pa.x,pb.y-pa.y),ux=(pb.x-pa.x)/len,uy=(pb.y-pa.y)/len,nx=-uy,ny=ux;
     const ca=clip(b.a,ux,uy),cb=clip(b.b,-ux,-uy),gap=S*(b.o===3?.1:.075);
     const wv=A.el==='~'?'a':Bb.el==='~'?'b':'';
+    // liggend golfje (〰) direct naast het atoom, in plaats van de binding
+    if(wv&&o.endSt==='tilde'){const d=wv==='a'?-1:1,q=wv==='a'?pb:pa,c=(wv==='a'?cb:ca)-F*.05,Lw=Math.min(F*1.5,len-c);
+      const x1=q.x+d*ux*c,y1=q.y+d*uy*c,x2=x1+d*ux*Lw,y2=y1+d*uy*Lw;
+      if(!hb)s+=`<path d="${poWave(x1,y1,x2,y2,F*.1,4)}" fill="none" stroke="#000" stroke-width="${sw}"${fd}/>`;ext(Math.min(x1,x2),Math.min(y1,y2)-F*.3,Math.max(x1,x2),Math.max(y1,y2)+F*.3);return}
     if(wv&&o.endSt==='wavy'){const x1=pa.x+ux*ca,y1=pa.y+uy*ca,x2=pb.x-ux*cb,y2=pb.y-uy*cb;
-      s+=`<path d="${poWave(x1,y1,x2,y2,F*.09,4)}" fill="none" stroke="#000" stroke-width="${sw}"${fd}/>`;ext(Math.min(x1,x2),Math.min(y1,y2)-F*.3,Math.max(x1,x2),Math.max(y1,y2)+F*.3);return}
+      if(!hb)s+=`<path d="${poWave(x1,y1,x2,y2,F*.09,4)}" fill="none" stroke="#000" stroke-width="${sw}"${fd}/>`;ext(Math.min(x1,x2),Math.min(y1,y2)-F*.3,Math.max(x1,x2),Math.max(y1,y2)+F*.3);return}
     for(let k=0;k<b.o;k++){const off=(k-(b.o-1)/2)*gap;const x1=pa.x+ux*ca+nx*off,y1=pa.y+uy*ca+ny*off,x2=pb.x-ux*cb+nx*off,y2=pb.y-uy*cb+ny*off;
-      s+=`<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="#000" stroke-width="${sw}"${fd}/>`;ext(Math.min(x1,x2),Math.min(y1,y2),Math.max(x1,x2),Math.max(y1,y2))}
+      if(!hb)s+=`<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="#000" stroke-width="${sw}"${fd}/>`;ext(Math.min(x1,x2),Math.min(y1,y2),Math.max(x1,x2),Math.max(y1,y2))}
     if(wv){const q=wv==='a'?pa:pb,h=F*.62;   // golfje dwars over het open eind
-      s+=`<path d="${poWave(q.x-nx*h,q.y-ny*h,q.x+nx*h,q.y+ny*h,F*.08,3)}" fill="none" stroke="#000" stroke-width="${sw}"${fd}/>`;ext(q.x-h,q.y-h,q.x+h,q.y+h)}});
+      if(!hb)s+=`<path d="${poWave(q.x-nx*h,q.y-ny*h,q.x+nx*h,q.y+ny*h,F*.08,3)}" fill="none" stroke="#000" stroke-width="${sw}"${fd}/>`;ext(q.x-h,q.y-h,q.x+h,q.y+h)}});
   // Haakjes met n
   M.brks.forEach(k=>{const pa=P.get(k.a),pb=P.get(k.b);if(!pa||!pb)return;const x=BX.get(k),y=(pa.y+pb.y)/2,h=(k.h||1.45)*S,t=F*.32*(k.s==='l'?1:-1);ext(x-F*.4,y-h,x+F*.4,y+h);
     if(hid(k))return;const fd=fade(k);
@@ -411,7 +416,7 @@ function poPanel(){const t=pst.tool,sel=pst.sel&&poAt(pst.M,pst.sel),cond=pst.pt
   <div class="sec"><h3>Weergave</h3>
     <div class="row"><span class="lab">Soort structuurformule</span>${seg('view',[['full','Volledig'],['grouped','Gegroepeerd (CH₂)']],pst.view)}</div>
     ${pst.view==='full'?`<div class="row"><span class="lab">Vrije elektronenparen</span>${seg('lp',[['none','Niet tonen'],['line','Streepjes'],['dot','Puntjes']],pst.lp)}</div>`:''}
-    <div class="row"><span class="lab">Golfje aan het eind</span>${seg('endSt',[['cross','Dwars over de binding'],['wavy','Golvende binding']],pst.endSt)}</div>
+    <div class="row"><span class="lab">Golfje aan het eind</span>${seg('endSt',[['tilde','Liggend (〰)'],['cross','Dwars over de binding'],['wavy','Golvende binding']],pst.endSt)}</div>
     <div class="row"><span class="lab">Haakjes</span>${seg('brkSt',[['[','[ ]'],['(','( )']],pst.brkSt)}</div>
     <div class="row"><span class="lab">Namen van groepen</span>${seg('gname',[['off','Niet tonen'],['on','Tonen']],pst.gname)}</div>
     <div class="row"><span class="lab">Grootte</span>${seg('size',[['S','Klein'],['M','Middel'],['L','Groot']],pst.size)}</div>
