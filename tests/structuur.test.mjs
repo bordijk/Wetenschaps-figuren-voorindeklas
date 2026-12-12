@@ -111,3 +111,19 @@ test('groepen uitgebreid: –COOH wordt C(=O)–OH, –COO– wordt C(=O)–O–
   for (const id of ['glycineG', 'ethanalG', 'propaanzuurG', 'methylethanoaatG']) { app.stLoad(id); assert.ok(!/NaN|undefined/.test(app.buildST()), id); }
   app.sst.grp = 'compact';
 });
+
+test('eigen tekst in plaats van een atoom: CH en CH_2 als label, telt mee in de formule', () => {
+  const s = app.sst;
+  s.atoms = []; s.bonds = []; s.marks = []; s.sel = null; s.tool = 'draw'; s.grp = 'compact';
+  s.el = 'CH_3'; app.stClick(null, null, { x: 2, y: 2 });
+  s.el = 'CH_2'; app.stClick(null, null, { x: 3, y: 2 });
+  s.el = 'OH'; app.stClick(null, null, { x: 4, y: 2 });
+  assert.equal(s.bonds.length, 2);
+  assert.equal(app.stFormulas(), 'C_{2}H_{6}O');
+  assert.equal(app.stCheck().w.length, 0);
+  assert.equal(app.stFillH(), 0); assert.equal(s.atoms.length, 3, 'geen H-atomen bij eigen tekst');
+  const svg = app.buildST();
+  assert.match(svg, />CH<\/tspan><tspan[^>]*>2</);
+  s.el = 'xyz'; app.stClick(null, null, { x: 8, y: 5 });
+  assert.ok(!/NaN|undefined/.test(app.buildST()));
+});

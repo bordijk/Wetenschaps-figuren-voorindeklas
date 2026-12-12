@@ -61,7 +61,7 @@ const PO_MECH={
 
 const PO0={mode:'poly',ptype:'add',mono:'etheen',diol:'glycol',zuur:'barn',amin:'hexdiam',een:'melkzuur',show:'rx',not:'wave',units:2,endSt:'tilde',endV:1,brkSt:'[',
   unitBox:'off',split:'off',mech:'prop1',
-  M:null,sel:null,as:null,tool:'draw',el:'C',arrowH:'h',txt:'+',
+  M:null,sel:null,as:null,tool:'draw',el:'C',custom:'CH',arrowH:'h',txt:'+',
   view:'full',lp:'none',size:'M',hMode:'show',markStyle:'a',gname:'off',label:'none',name:'',title:'',caption:'',blank:'none',answer:'off'};
 let pst;try{pst=JSON.parse(localStorage.getItem('sf.polymeer')||'null')}catch(e){}
 pst=Object.assign(clone(PO0),pst||{});if(!pst.endV){pst.endSt='tilde';pst.endV=1}   // liggend golfje is nu de standaard
@@ -196,7 +196,7 @@ function poDraw(M,o){
   // leeg te laten delen (toets): niet tekenen, wel ruimte houden; in de editor lichter tekenen
   const hid=x=>x&&x.bl&&o.hideBl;const fade=x=>x&&x.bl&&o.ed?' opacity=".35"':'';
   const L=new Map();
-  M.atoms.forEach(a=>{const we=textW(a.el,F)/2,g=ST_GRP[a.el];
+  M.atoms.forEach(a=>{const we=textW(a.el,F)/2,g=stLabG(a.el);
     if(poPseudo(a.el)){L.set(a.id,{pseudo:1,left:0,right:0});return}
     if(g){const heavy=poNb(M,a.id).map(n=>at(n.id));const rev=g.v===1&&heavy.length&&heavy.every(b=>b.x>a.x);
       const txt=rev?g.r:g.t,w=textW(txt,F),plain=txt.replace(/_./g,''),wf=textW(plain[rev?plain.length-1:0],F)/2;
@@ -268,7 +268,7 @@ function poDraw(M,o){
     if(a.rad){const d=freeDirs(used,1,10)[0],t=d*Math.PI/180,r=away(l,t,F*.3),cx=p.x+r*Math.cos(t),cy=p.y+r*Math.sin(t);used.push(d);
       s+=`<circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(F*.13)}"${fd}/>`;DOT.set(id,{x:cx,y:cy});ext(cx-F*.2,cy-F*.2,cx+F*.2,cy+F*.2)}
     if(a.chg){const cx=p.x+l.right+F*.08,cy=p.y-F*.42,fs=F*.72;s+=`<g${fd}>${fmt(a.chg,cx,cy,fs,'start')}</g>`;used.push(-45);ext(cx,cy-fs*.8,cx+textW(a.chg,fs),cy+fs*.2)}
-    if(l.g&&o.gname){const fs=F*.62,cx=p.x+(l.right-l.left)/2,down=occ.some(t=>t>45&&t<135),cy=down?p.y-F*.95:p.y+F*1.25;
+    if(l.g&&l.g.n&&o.gname){const fs=F*.62,cx=p.x+(l.right-l.left)/2,down=occ.some(t=>t>45&&t<135),cy=down?p.y-F*.95:p.y+F*1.25;
       s+=`<text x="${r1(cx)}" y="${r1(cy)}" font-size="${r1(fs)}" font-style="italic" text-anchor="middle" fill="#444">${l.g.n}</text>`;const hw=textW(l.g.n,fs)/2;ext(cx-hw,cy-fs,cx+hw,cy+fs*.3)}
     const mi=o.marks?M.marks.indexOf(id):-1;
     if(mi>=0){const d=freeDirs(used,1,-10)[0],t=d*Math.PI/180,r=away(l,t,F*.62),cx=p.x+r*Math.cos(t),cy=p.y+r*Math.sin(t);
@@ -404,7 +404,9 @@ function poPanel(){const t=pst.tool,sel=pst.sel&&poAt(pst.M,pst.sel),cond=pst.pt
   h+=`<div class="sec"><h3>Bewerken</h3>
     <div class="row"><span class="lab">Gereedschap</span>${seg('tool',[['draw','Tekenen'],['erase','Gum'],['arrow','Pijl'],['rad','Radicaal •'],['chg','Lading'],['brk','Haakjes'],['text','Tekst'],['mark','Letters']],t)}</div>
     ${t==='draw'?`<div class="row"><span class="lab">Atoom${sel?' (verandert ook het gekozen atoom)':''}</span><div class="seg" role="group" style="flex-wrap:wrap">${PO_ELS.map(e=>`<button type="button" data-act="el" data-val="${e}" aria-pressed="${pst.el===e}" title="${PO_ELNAAM[e]||e}">${e}</button>`).join('')}</div></div>
-    <div class="row"><span class="lab">Groep (in één keer, bijv. –OH)</span><div class="seg" role="group" style="flex-wrap:wrap">${Object.entries(ST_GRP).map(([k,g])=>`<button type="button" data-act="el" data-val="${k}" aria-pressed="${pst.el===k}" title="${g.n}">${stGrpBtn(k)} <small style="opacity:.75">${g.n}</small></button>`).join('')}</div></div>`:''}
+    <div class="row"><span class="lab">Groep (in één keer, bijv. –OH)</span><div class="seg" role="group" style="flex-wrap:wrap">${Object.entries(ST_GRP).map(([k,g])=>`<button type="button" data-act="el" data-val="${k}" aria-pressed="${pst.el===k}" title="${g.n}">${stGrpBtn(k)} <small style="opacity:.75">${g.n}</small></button>`).join('')}</div></div>
+    <div class="row"><label for="po-cus">Eigen tekst in plaats van een atoom (bijv. CH, CH_2, C_6H_5; _ = subscript)</label>
+      <div style="display:flex;gap:6px"><input type="text" id="po-cus" data-k="custom" value="${esc(pst.custom)}" style="flex:1"><button type="button" class="btn" data-act="useCustom" aria-pressed="${pst.el===(pst.custom||'').trim()&&!!(pst.custom||'').trim()}">Gebruik</button>${pst.sel?`<button type="button" class="btn" data-act="setCustom" title="Verander het gekozen (blauwe) atoom in deze tekst">Gekozen atoom aanpassen</button>`:''}</div></div>`:''}
     ${t==='arrow'?`<div class="row"><span class="lab">Soort pijl</span>${seg('arrowH',[['h','Halve pijl (vishaak)'],['f','Volle pijl']],pst.arrowH)}</div>`:''}
     ${t==='text'?`<div class="row"><label for="po-txt">Tekst</label><input type="text" id="po-txt" data-k="txt" value="${esc(pst.txt)}"></div>
       <div class="seg" role="group" style="flex-wrap:wrap">${['+','→','n','2n H_2O','H_2O','licht','warmte'].map(x=>`<button type="button" data-set="txt" data-val="${esc(x)}" aria-pressed="${pst.txt===x}">${esc(x.replace('_2','₂'))}</button>`).join('')}</div>`:''}
@@ -441,6 +443,8 @@ const POLY={key:'sf.polymeer',st:()=>pst,build:buildPO,view:poView,panel:poPanel
     if(k==='tool'){pst.sel=null;pst.as=null}},
   act:(a,b)=>{
     if(a==='el')poSetEl(b.dataset.val);
+    if(a==='useCustom'){const t=(pst.custom||'').trim();if(!t)return false;pst.el=t}   // alleen kiezen, het gekozen atoom blijft zoals het is
+    if(a==='setCustom'){const t=(pst.custom||'').trim();if(!t)return false;poSetEl(t)}
     if(a==='fillH'){poSave();const n=poFillH(pst.M);if(n)poNote=`Er was geen plek voor ${n} H-atoom${n>1?'en':''}. Zet ${n>1?'die':'dat'} zelf neer.`}
     if(a==='undo')poUndo();
     if(a==='clear'){poSave();pst.M=poEmpty();pst.sel=null;pst.as=null;pst.name='';pst.mode='free'}},

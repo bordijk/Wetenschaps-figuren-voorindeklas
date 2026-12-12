@@ -25,6 +25,12 @@ const ST_GRP={
   COOCH3:{t:'COOCH_3',r:'H_3COOC',v:1,f:{C:2,H:3,O:2},n:'methylestergroep',poly:1},
   C6H4:{t:'C_6H_4',r:'C_6H_4',v:2,f:{C:6,H:4},n:'benzeenring',poly:1},
 };
+// Eigen tekst (bijv. CH of CH_2): geen element en geen groep. Wordt getekend als een groep, zonder controle op bindingen.
+const stIsCustom=el=>!!el&&!(el in ST_VAL)&&!ST_GRP[el]&&el!=='~'&&el!=='*';
+const stLabG=el=>ST_GRP[el]||(stIsCustom(el)?{t:el,r:el,v:0}:null);
+// Atomen in eigen tekst tellen voor de molecuulformule (CH_2 → C 1, H 2); lukt dat niet, dan telt de tekst zelf
+function stParseLab(t){const s=t.replace(/[_^{}]/g,'');if(!/^([A-Z][a-z]?\d*)+$/.test(s))return null;const c={};
+  for(const m of s.matchAll(/([A-Z][a-z]?)(\d*)/g))c[m[1]]=(c[m[1]]||0)+(m[2]?+m[2]:1);return c}
 const stVal=el=>ST_GRP[el]?ST_GRP[el].v:ST_VAL[el];
 const stSub=t=>t.replace(/_(\d)/g,(m,d)=>'₀₁₂₃₄₅₆₇₈₉'[d]);
 const stGrpBtn=k=>{const g=ST_GRP[k];return g.btn||(g.v===2?'–'+stSub(g.t)+'–':'–'+stSub(g.t))};
@@ -66,7 +72,7 @@ const ST_LIB={
 const ST_FLAT=Object.assign({},...Object.values(ST_LIB));
 
 const ST0={atoms:[],bonds:[],nid:1,marks:[],sel:null,tool:'draw',el:'C',preset:'ethanol',view:'full',hMode:'show',lp:'none',size:'M',
-  label:'none',gname:'off',grp:'compact',markStyle:'a',name:'',nameFor:'',title:'',caption:'',answer:'off'};
+  label:'none',gname:'off',grp:'compact',custom:'CH',markStyle:'a',name:'',nameFor:'',title:'',caption:'',answer:'off'};
 let sst;try{sst=JSON.parse(localStorage.getItem('sf.structuur')||'null')}catch(e){}
 const stNew=!sst;sst=Object.assign(clone(ST0),sst||{});sst.sel=null;
 let stHist=[],stNote='';
@@ -127,7 +133,7 @@ function stFrags(){const seen=new Set(),out=[];
   return out.sort((p,q)=>Math.min(...p.map(i=>stAt(i).x))-Math.min(...q.map(i=>stAt(i).x)));
 }
 // Molecuulformule: C, H, dan alfabetisch, bijv. 'C_{2}H_{6}O'
-function stFormula(ids){const c={};ids.forEach(id=>{const e=stAt(id).el,g=ST_GRP[e];if(g)for(const[k,n]of Object.entries(g.f))c[k]=(c[k]||0)+n;else c[e]=(c[e]||0)+1});const ks=Object.keys(c).sort();
+function stFormula(ids){const c={};ids.forEach(id=>{const e=stAt(id).el,g=ST_GRP[e],u=!g&&stIsCustom(e)&&stParseLab(e),f=g?g.f:u;if(f)for(const[k,n]of Object.entries(f))c[k]=(c[k]||0)+n;else c[e]=(c[e]||0)+1});const ks=Object.keys(c).sort();
   // zonder C: zoals in de les, dus H vooraan (H₂O, HCl) behalve bij N en P (NH₃, PH₃)
   const first=c.C?['C','H']:(c.N||c.P)?['N','P','H']:['H'];
   const ord=[...first.filter(k=>c[k]),...ks.filter(k=>!first.includes(k))];
@@ -206,7 +212,7 @@ function stDraw(o){
   const P=new Map([...stPos()].map(([id,p])=>[id,{x:p.x*SX,y:p.y*S}]));
   // Labels: welk atoom krijgt welke tekst, en hoe ver steekt die links en rechts uit
   const L=new Map();
-  sst.atoms.forEach(a=>{const we=textW(a.el,F)/2,g=ST_GRP[a.el];
+  sst.atoms.forEach(a=>{const we=textW(a.el,F)/2,g=stLabG(a.el);
     // groep: de eerste letter staat op het roosterpunt (–OH), of de laatste als de rest rechts zit (HO–)
     if(g){const heavy=stNb(a.id).map(n=>stAt(n.id));const rev=g.v===1&&heavy.length&&heavy.every(b=>b.x>a.x);
       const txt=rev?g.r:g.t,w=textW(txt,F),wf=textW(txt.replace(/_./g,'')[rev?txt.replace(/_./g,'').length-1:0],F)/2;
@@ -248,7 +254,7 @@ function stDraw(o){
       if(o.lp==='dot'){const q=F*.17;s+=`<circle cx="${r1(cx+nx*q)}" cy="${r1(cy+ny*q)}" r="${r1(F*.1)}"/><circle cx="${r1(cx-nx*q)}" cy="${r1(cy-ny*q)}" r="${r1(F*.1)}"/>`}
       else{const q=F*.31;s+=`<line x1="${r1(cx+nx*q)}" y1="${r1(cy+ny*q)}" x2="${r1(cx-nx*q)}" y2="${r1(cy-ny*q)}" stroke="#000" stroke-width="${sw}"/>`}
       ext(cx-F*.35,cy-F*.35,cx+F*.35,cy+F*.35)});
-    if(l.g&&o.gname){const fs=F*.62,cx=p.x+(l.right-l.left)/2,down=occ.some(t=>t>45&&t<135),cy=down?p.y-F*.95:p.y+F*1.25;
+    if(l.g&&l.g.n&&o.gname){const fs=F*.62,cx=p.x+(l.right-l.left)/2,down=occ.some(t=>t>45&&t<135),cy=down?p.y-F*.95:p.y+F*1.25;
       s+=`<text x="${r1(cx)}" y="${r1(cy)}" font-size="${r1(fs)}" font-style="italic" text-anchor="middle" fill="#444">${l.g.n}</text>`;
       const hw=textW(l.g.n,fs)/2;ext(cx-hw,cy-fs,cx+hw,cy+fs*.3)}
     const mi=o.marks?sst.marks.indexOf(id):-1;
@@ -320,7 +326,9 @@ function stPanel(){const t=sst.tool,sel=sst.sel&&stAt(sst.sel);
     <div class="row"><label for="stp">Begin met een voorbeeld</label><select id="stp" data-k="preset" data-rebuild><option value="">Kies een molecuul …</option>${Object.entries(ST_LIB).map(([g,l])=>`<optgroup label="${g}">${Object.entries(l).map(([id,v])=>`<option value="${id}" ${sst.preset===id?'selected':''}>${esc(v[0])}</option>`).join('')}</optgroup>`).join('')}</select></div>
     <div class="row"><span class="lab">Gereedschap</span>${seg('tool',[['draw','Tekenen'],['erase','Gum'],['mark','Letters']],t)}</div>
     ${t==='draw'?`<div class="row"><span class="lab">Atoom${sel?' (verandert ook het gekozen atoom)':''}</span><div class="seg" role="group">${ST_ELS.map(e=>`<button type="button" data-act="el" data-val="${e}" aria-pressed="${sst.el===e}">${e}</button>`).join('')}</div></div>
-    <div class="row"><span class="lab">Groep (in één keer, als –OH in plaats van –O–H)</span><div class="seg" role="group" style="flex-wrap:wrap">${Object.entries(ST_GRP).filter(([,g])=>!g.poly).map(([k,g])=>`<button type="button" data-act="el" data-val="${k}" aria-pressed="${sst.el===k}" title="${g.n}">${stGrpBtn(k)} <small style="opacity:.75">${g.n}</small></button>`).join('')}</div></div>`:''}
+    <div class="row"><span class="lab">Groep (in één keer, als –OH in plaats van –O–H)</span><div class="seg" role="group" style="flex-wrap:wrap">${Object.entries(ST_GRP).filter(([,g])=>!g.poly).map(([k,g])=>`<button type="button" data-act="el" data-val="${k}" aria-pressed="${sst.el===k}" title="${g.n}">${stGrpBtn(k)} <small style="opacity:.75">${g.n}</small></button>`).join('')}</div></div>
+    <div class="row"><label for="st-cus">Eigen tekst in plaats van een atoom (bijv. CH, CH_2, C_6H_5; _ = subscript)</label>
+      <div style="display:flex;gap:6px"><input type="text" id="st-cus" data-k="custom" value="${esc(sst.custom)}" style="flex:1"><button type="button" class="btn" data-act="useCustom" aria-pressed="${sst.el===(sst.custom||'').trim()&&!!(sst.custom||'').trim()}">Gebruik</button>${sst.sel?`<button type="button" class="btn" data-act="setCustom" title="Verander het gekozen (blauwe) atoom in deze tekst">Gekozen atoom aanpassen</button>`:''}</div></div>`:''}
     <p class="hint" style="margin:0">${hint}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" data-act="fillH">Vul H-atomen aan</button><button class="btn" data-act="delH">Haal H-atomen weg</button>
@@ -350,6 +358,8 @@ const STRUCT={key:'sf.structuur',st:()=>sst,build:buildST,view:stView,panel:stPa
   onChange:k=>{if(k==='preset'&&sst.preset){stSave();stLoad(sst.preset)}if(k==='tool')sst.sel=null;if(k==='name')sst.nameFor=''},
   act:(a,b)=>{
     if(a==='el')stSetEl(b.dataset.val);
+    if(a==='useCustom'){const t=(sst.custom||'').trim();if(!t)return false;sst.el=t}   // alleen kiezen, het gekozen atoom blijft zoals het is
+    if(a==='setCustom'){const t=(sst.custom||'').trim();if(!t)return false;stSetEl(t)}
     if(a==='fillH'){stSave();const n=stFillH();if(n)stNote=`Er was geen plek voor ${n} H-atoom${n>1?'en':''}. Zet ${n>1?'die':'dat'} zelf neer.`}
     if(a==='delH'){stSave();sst.atoms.filter(x=>x.el==='H').forEach(x=>stDel(x.id))}
     if(a==='undo')stUndo();

@@ -104,3 +104,13 @@ test('golfje: liggend naast het atoom, dwars of als golvende binding', () => {
   assert.equal(paden()[0].match(/-?[\d.]+/g).map(Number)[0], paden()[0].match(/-?[\d.]+/g).map(Number).at(-2), 'dwars: verticaal');
   p.endSt = 'tilde';
 });
+
+test('eigen tekst in de polymeer-editor: ~CH_2–CH~ zonder meldingen', () => {
+  p.M = { atoms: [], bonds: [], texts: [], arrows: [], brks: [], boxes: [], marks: [], nid: 1 }; p.sel = null; p.tool = 'draw';
+  for (const [el, x] of [['~', 1], ['CH_2', 2], ['CH', 3], ['~', 4]]) { p.el = el; app.poClick({ pt: { x, y: 2 } }); if (x === 1) p.sel = p.M.atoms[0].id; }
+  p.el = 'CH_3'; p.sel = p.M.atoms[2].id; app.poClick({ pt: { x: 3, y: 3 } });
+  assert.equal(p.M.bonds.length, 4);
+  assert.equal(app.poCheck(p.M).w.length, 0);
+  assert.equal(app.poFillH(p.M), 0); assert.equal(p.M.atoms.filter(a => a.el === 'H').length, 0);
+  const svg = app.buildPO(); assert.match(svg, />CH</); assert.ok(!/NaN|undefined/.test(svg));
+});
