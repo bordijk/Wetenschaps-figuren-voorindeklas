@@ -66,7 +66,7 @@ const ST_LIB={
 const ST_FLAT=Object.assign({},...Object.values(ST_LIB));
 
 const ST0={atoms:[],bonds:[],nid:1,marks:[],sel:null,tool:'draw',el:'C',preset:'ethanol',view:'full',hMode:'show',lp:'none',size:'M',
-  label:'none',gname:'off',markStyle:'a',name:'',nameFor:'',title:'',caption:'',answer:'off'};
+  label:'none',gname:'off',grp:'compact',markStyle:'a',name:'',nameFor:'',title:'',caption:'',answer:'off'};
 let sst;try{sst=JSON.parse(localStorage.getItem('sf.structuur')||'null')}catch(e){}
 const stNew=!sst;sst=Object.assign(clone(ST0),sst||{});sst.sel=null;
 let stHist=[],stNote='';
@@ -150,6 +150,47 @@ function stCheck(){const w=[],bad=new Set();
   return{w,bad};
 }
 
+/* ---------- Groepen uitgebreid tekenen ---------- */
+// Eénwaardige groepen: het groepsatoom wordt het eerste atoom; de rest staat in richtingen ten opzichte van de binding
+// (richting 0 = verder in dezelfde lijn, 2 en 6 = haaks). [El, richting, aan (−1 = het eerste atoom, anders index), bindingsorde, stapjes]
+const ST_EXP1={
+  COOH:['C',[['O',6,-1,2],['OH',0,-1,1]]],
+  CHO:['C',[['O',6,-1,2],['H',0,-1,1]]],
+  CH3:['C',[['H',0,-1,1],['H',2,-1,1],['H',6,-1,1]]],
+  NH2:['N',[['H',7,-1,1],['H',1,-1,1]]],
+  CN:['C',[['N',0,-1,3]]],
+  COOCH3:['C',[['O',6,-1,2],['O',0,-1,1],['CH3',0,1,1]]],
+};
+// Tweewaardige groepen in een horizontale keten: de rest rechts schuift één plek op. [atomen links→rechts, =O bij index, H omlaag bij index]
+const ST_EXP2={COO:[['C','O'],0,-1],OOC:[['O','C'],1,-1],CONH:[['C','N'],0,1],NHCO:[['N','C'],1,0]};
+// Geeft een uitgebreide kopie van atomen en bindingen; het model zelf blijft compact.
+function stExpand(){let atoms=sst.atoms.map(a=>({...a})),bonds=sst.bonds.map(b=>({...b}));let nid=1e6;
+  const at=id=>atoms.find(a=>a.id===id),xy=(x,y)=>atoms.find(a=>a.x===x&&a.y===y);
+  const nbs=id=>bonds.filter(b=>b.a===id||b.b===id).map(b=>at(b.a===id?b.b:b.a));
+  // tweewaardig: van rechts naar links, zodat het opschuiven elkaar niet in de weg zit
+  atoms.filter(a=>ST_EXP2[a.el]).sort((p,q)=>q.x-p.x).forEach(g=>{const nb=nbs(g.id);
+    if(nb.length!==2||nb.some(n=>n.y!==g.y)||nb[0].x===nb[1].x)return;
+    const[els,io,ih]=ST_EXP2[g.el],nm=ST_GRP[g.el].n;
+    atoms.forEach(a=>{if(a.x>g.x)a.x++});
+    const right=nb.find(n=>n.x>g.x);bonds=bonds.filter(b=>!((b.a===g.id&&b.b===right.id)||(b.b===g.id&&b.a===right.id)));
+    g.el=els[0];g.gn=nm;const h={id:nid++,el:els[1],x:g.x+1,y:g.y};atoms.push(h);
+    bonds.push({a:g.id,b:h.id,o:1},{a:h.id,b:right.id,o:1});
+    const pair=[g,h];
+    const up=pair[io];let oy=xy(up.x,up.y-1)?1:-1;atoms.push({id:nid,el:'O',x:up.x,y:up.y+oy});bonds.push({a:up.id,b:nid++,o:2});
+    if(ih>=0){const n=pair[ih];atoms.push({id:nid,el:'H',x:n.x,y:n.y-oy});bonds.push({a:n.id,b:nid++,o:1})}});
+  atoms.filter(a=>ST_EXP1[a.el]).forEach(g=>{const nb=nbs(g.id);if(nb.length!==1)return;
+    const r=ST_DIRS.findIndex(([dx,dy])=>dx===g.x-nb[0].x&&dy===g.y-nb[0].y);if(r<0)return;
+    const[el,parts]=ST_EXP1[g.el];
+    // probeer de groep zoals hij staat en anders gespiegeld; past hij nergens, dan blijft hij compact
+    for(const flip of[1,-1]){const pos=[];let ok=true;
+      parts.forEach(([e,d,to])=>{const from=to<0?g:pos[to];if(!from){ok=false;return}const k=((r+flip*d)%8+8)%8,x=from.x+ST_DIRS[k][0],y=from.y+ST_DIRS[k][1];
+        if(xy(x,y)||pos.some(p=>p.x===x&&p.y===y))ok=false;pos.push({x,y})});
+      if(!ok)continue;
+      const nm=ST_GRP[g.el].n;g.el=el;g.gn=nm;const ids=parts.map((pt,i)=>{const a={id:nid++,el:pt[0],x:pos[i].x,y:pos[i].y};atoms.push(a);return a.id});
+      parts.forEach(([,,to,o],i)=>bonds.push({a:to<0?g.id:ids[to],b:ids[i],o}));break}});
+  return{atoms,bonds};
+}
+
 /* ---------- Tekenen ---------- */
 // Posities in roostereenheden; een schuine binding naar een eind-H wordt korter getekend (oogt als 120°).
 function stPos(){const P=new Map();sst.atoms.forEach(a=>P.set(a.id,{x:a.x,y:a.y}));
@@ -177,7 +218,8 @@ function stDraw(o){
       const rev=nH&&heavy.length&&heavy.every(b=>b.x>a.x);   // H₃C– en HO– als de rest rechts zit
       L.set(a.id,rev?{txt:hs+a.el,anchor:'end',dx:we,left:we+wh,right:we}:{txt:a.el+hs,anchor:'start',dx:-we,left:we,right:we+wh});
     }else{const t=stTermH(a);if(t&&o.hMode==='hide')return;
-      L.set(a.id,{txt:a.el,anchor:'middle',dx:0,left:we,right:we,blank:t&&o.hMode==='blank'})}});
+      L.set(a.id,{txt:a.el,anchor:'middle',dx:0,left:we,right:we,blank:t&&o.hMode==='blank'})}
+    if(a.gn&&L.has(a.id))L.get(a.id).g={n:a.gn}});   // uitgebreide groep: de naam hoort bij het eerste atoom
   const H2=F*.42;
   const clip=(id,ux,uy)=>{const l=L.get(id);const ex=ux>0?l.right:l.left;
     return Math.min(Math.abs(ux)>1e-6?ex/Math.abs(ux):Infinity,Math.abs(uy)>1e-6?H2/Math.abs(uy):Infinity)+F*.2};
@@ -220,7 +262,10 @@ function stDraw(o){
 /* ---------- Figuur om te kopiëren ---------- */
 function stSVG(opt){
   if(!sst.atoms.length)return svgWrap(220,60,'');
-  const[S,F]=ST_SIZE[sst.size]||ST_SIZE.M;const D=stDraw(Object.assign({S,F},opt));const M=16;
+  const[S,F]=ST_SIZE[sst.size]||ST_SIZE.M;let D;
+  // uitgebreide groepen: teken een uitgebreide kopie (het model en de editor blijven compact)
+  if(opt.expand){const keep=[sst.atoms,sst.bonds];Object.assign(sst,stExpand());try{D=stDraw(Object.assign({S,F},opt))}finally{[sst.atoms,sst.bonds]=keep}}
+  else D=stDraw(Object.assign({S,F},opt));const M=16;
   const lab=opt.label==='formula'?stFormulas():opt.label==='name'?stName():opt.label==='both'?stFormulas()+(stName()?'  ('+stName()+')':''):'';
   const w=D.B.x1-D.B.x0,h=D.B.y1-D.B.y0;
   const W=Math.max(w+2*M,opt.title?textW(opt.title,17)+2*M:0,lab?textW(lab,16)+2*M:0,opt.caption?textW(opt.caption,15)+2*M:0);
@@ -230,7 +275,7 @@ function stSVG(opt){
   if(opt.caption){y+=24;body+=fmt(opt.caption,W/2,y,15,'middle')}
   return svgWrap(W,y+M,body);
 }
-const stOpt=()=>({gname:sst.gname==='on',grouped:sst.view==='grouped',hMode:sst.hMode,lp:sst.lp,marks:true,markStyle:sst.markStyle,label:sst.label,title:sst.title,caption:sst.caption});
+const stOpt=()=>({expand:sst.grp==='expand',gname:sst.gname==='on',grouped:sst.view==='grouped',hMode:sst.hMode,lp:sst.lp,marks:true,markStyle:sst.markStyle,label:sst.label,title:sst.title,caption:sst.caption});
 function stWarn(){const{w,bad}=stCheck();lastWarn=w;
   if(sst.label==='name'&&sst.atoms.length&&!stName())lastWarn.push(sst.name.trim()?`Het molecuul is veranderd, dus ‘${sst.name.trim()}’ klopt misschien niet meer. Typ de naam opnieuw in.`:'Vul een naam in, of kies iets anders onder de figuur.');
   if(stNote){lastWarn.unshift(stNote);stNote=''}return bad}
@@ -284,6 +329,8 @@ function stPanel(){const t=sst.tool,sel=sst.sel&&stAt(sst.sel);
   <div class="sec"><h3>Weergave</h3>
     <div class="row"><span class="lab">Soort structuurformule</span>${seg('view',[['full','Volledig'],['grouped','Gegroepeerd (CH₃–CH₂–OH)']],sst.view)}</div>
     ${sst.view==='full'?`<div class="row"><span class="lab">Vrije elektronenparen</span>${seg('lp',[['none','Niet tonen'],['line','Streepjes'],['dot','Puntjes']],sst.lp)}</div>`:''}
+    <div class="row"><span class="lab">Groepen tekenen</span>${seg('grp',[['compact','Compact (–COOH)'],['expand','Uitgebreid (C=O met –OH)']],sst.grp)}</div>
+    ${sst.grp==='expand'?'<p class="hint" style="margin:0">In het tekenvlak blijven de groepen compact; de afbeelding hieronder laat ze uitgebreid zien.</p>':''}
     <div class="row"><span class="lab">Namen van groepen in de figuur</span>${seg('gname',[['off','Niet tonen'],['on','Tonen (bijv. hydroxylgroep)']],sst.gname)}</div>
     <div class="row"><span class="lab">Grootte</span>${seg('size',[['S','Klein'],['M','Middel'],['L','Groot']],sst.size)}</div>
     <div class="row"><span class="lab">Onder de figuur</span>${seg('label',[['none','Niets'],['formula','Molecuulformule'],['name','Naam']],sst.label)}</div>
@@ -310,7 +357,7 @@ const STRUCT={key:'sf.structuur',st:()=>sst,build:buildST,view:stView,panel:stPa
   extra:()=>{if(!sst.atoms.length)return'';
     const box=(t,svg)=>`<div class="kind"><strong style="font-size:13px">${t}</strong><div class="st-prev">${svg}</div></div>`;
     let h=box('Zo wordt de afbeelding gekopieerd',stSVG(stOpt()));
-    if(sst.answer==='on')h+=box('Uitwerking',stSVG({grouped:false,hMode:'show',lp:sst.lp,marks:true,markStyle:sst.markStyle,label:'both'}));
+    if(sst.answer==='on')h+=box('Uitwerking',stSVG({grouped:false,hMode:'show',lp:sst.lp,marks:true,markStyle:sst.markStyle,label:'both',expand:sst.grp==='expand'}));
     return h}};
 
 // Sneltoetsen, alleen op de pagina van deze generator en niet tijdens typen in een invoerveld

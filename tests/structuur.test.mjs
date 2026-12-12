@@ -93,3 +93,21 @@ test('groepen: –OH en –COOH als één label, juiste formule en geen meldinge
   app.stLoad('glycineG');
   assert.match(app.buildST(), /H<\/tspan><tspan[^>]*>2<\/tspan><tspan[^>]*>N/);
 });
+
+test('groepen uitgebreid: –COOH wordt C(=O)–OH, –COO– wordt C(=O)–O–; het model blijft compact', () => {
+  app.stLoad('ethaanzuurG');
+  app.sst.grp = 'expand';
+  const e = app.stExpand();
+  assert.deepEqual(e.atoms.map(a => a.el).filter(x => x !== 'H').sort().join(','), 'C,C,O,OH');
+  assert.equal(e.bonds.filter(b => b.o === 2).length, 1);
+  const svg = app.buildST();
+  assert.match(svg, />OH</); assert.ok(!/COOH/.test(svg.replace(/<[^>]+>/g, '')));
+  assert.ok(app.sst.atoms.some(a => a.el === 'COOH'), 'model ongewijzigd');
+  app.sst.gname = 'on'; assert.match(app.buildST(), /carboxylgroep/); app.sst.gname = 'off';
+  app.stLoad('ethylethanoaatG');
+  const e2 = app.stExpand();
+  assert.equal(e2.atoms.filter(a => a.el === 'O').length, 2);
+  assert.equal(new Set(e2.atoms.map(a => a.x + ',' + a.y)).size, e2.atoms.length, 'geen atomen op elkaar');
+  for (const id of ['glycineG', 'ethanalG', 'propaanzuurG', 'methylethanoaatG']) { app.stLoad(id); assert.ok(!/NaN|undefined/.test(app.buildST()), id); }
+  app.sst.grp = 'compact';
+});
