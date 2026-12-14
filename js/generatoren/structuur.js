@@ -3,6 +3,31 @@
 // Het paneel regelt de weergave; het molecuul zelf bewerk je door op de figuur te klikken (paperClick).
 // view() tekent de editor (met rooster en selectie), build() de schone figuur om te kopiëren.
 const ST_GX=15,ST_GY=9,ST_E=44,ST_M=26;            // roosterbreedte, -hoogte, afstand en marge in de editor
+/* ---------- Roosters (ook gebruikt door de polymeer-editor) ---------- */
+// 'square': recht rooster, 8 buren (ook schuin). 'hex': zeshoekig rooster, 6 buren onder 60°; kolommen om en om een halve stap lager,
+// zodat een keten vanzelf een zigzag wordt en zes punten rond een punt een zeshoek (benzeenring) vormen. Afstanden in roostereenheden.
+const HX=Math.sqrt(3)/2,gPar=x=>((x%2)+2)%2;
+const gPos=(k,x,y)=>k==='hex'?{x:x*HX,y:y+gPar(x)*.5}:{x,y};
+function gNbs(k,x,y){if(k!=='hex')return[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]].map(([dx,dy])=>[x+dx,y+dy]);
+  const p=gPar(x);return[[x,y-1],[x,y+1],[x+1,y-1+p],[x+1,y+p],[x-1,y-1+p],[x-1,y+p]]}
+const gAdj=(k,a,b)=>gNbs(k,a.x,a.y).some(([x,y])=>x===b.x&&y===b.y);
+const gAng=(k,a,b)=>{const p=gPos(k,a.x,a.y),q=gPos(k,b.x,b.y);return Math.round(Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI)};
+// dichtstbijzijnde roosterpunt bij een positie (px, py); d = afstand
+function gNear(k,px,py){if(k!=='hex'){const x=Math.round(px),y=Math.round(py);return{x,y,d:Math.hypot(x-px,y-py)}}
+  let best=null;const x0=Math.round(px/HX);for(let x=x0-1;x<=x0+1;x++){const y=Math.round(py-gPar(x)*.5),p=gPos(k,x,y),d=Math.hypot(p.x-px,p.y-py);if(!best||d<best.d)best={x,y,d}}return best}
+// Kies plekken voor 'need' nieuwe atomen naast atoom a: zo ver mogelijk van elkaar en van de bestaande bindingen (occ: hoeken)
+function gFill(k,a,need,occ,isFree){
+  const free=gNbs(k,a.x,a.y).filter(([x,y])=>isFree(x,y)).map(([x,y])=>({x,y,ang:gAng(k,a,{x,y}),orth:k!=='hex'&&(x===a.x||y===a.y)}));
+  // recht rooster: heeft het atoom al twee of meer bindingen, dan komen de H-atomen recht (zoals in het boek), als daar plek is
+  const orth=free.filter(c=>c.orth);const cand=k!=='hex'&&occ.length>=2&&orth.length>=need?orth:free;
+  const n=Math.min(need,cand.length);if(!n)return[];
+  let best=null,be=Infinity;
+  for(const c of combos(cand,n)){const ang=c.map(q=>q.ang),all=[...occ,...ang];let e=0;
+    for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++)e+=1/Math.max(angSep(all[i],all[j]),1);
+    // bij gelijkspel: zo ver mogelijk van de bestaande bindingen (=CH₂ symmetrisch), dan recht, dan horizontaal
+    e-=ang.reduce((t,x)=>t+occ.reduce((u,y)=>u+angSep(x,y),0),0)*1e-6+ang.filter(t=>t%90===0).length*1e-5+ang.filter(t=>t%180===0).length*1e-6;
+    if(e<be-1e-9){be=e;best=c}}
+  return best}
 const ST_VAL={H:1,C:4,Si:4,N:3,P:3,O:2,S:2,F:1,Cl:1,Br:1,I:1,B:3};   // aantal bindingen
 const ST_VE={N:5,P:5,O:6,S:6,F:7,Cl:7,Br:7,I:7};                     // valentie-elektronen (voor vrije paren)
 const ST_ELS=['C','H','O','N','S','P','F','Cl','Br','I'];
@@ -31,6 +56,10 @@ const stLabG=el=>ST_GRP[el]||(stIsCustom(el)?{t:el,r:el,v:0}:null);
 // Atomen in eigen tekst tellen voor de molecuulformule (CH_2 → C 1, H 2); lukt dat niet, dan telt de tekst zelf
 function stParseLab(t){const s=t.replace(/[_^{}]/g,'');if(!/^([A-Z][a-z]?\d*)+$/.test(s))return null;const c={};
   for(const m of s.matchAll(/([A-Z][a-z]?)(\d*)/g))c[m[1]]=(c[m[1]]||0)+(m[2]?+m[2]:1);return c}
+// Verwacht aantal bindingen, met een radicaal (•) en een lading: C⁺ en C⁻ hebben 3 bindingen, H⁺ en Cl⁻ geen, N⁺ en O⁺ één meer, N⁻ en O⁻ één minder
+function stExpB(a){const v=stVal(a.el);if(v==null)return null;let e=v-(a.rad||0);
+  if(a.chg==='+'||a.chg==='−'){const s=a.chg==='+'?1:-1;e+=a.el==='C'||a.el==='B'||a.el==='H'?-1:ST_VAL[a.el]===1?(s<0?-1:1):s}
+  return Math.max(e,0)}
 const stVal=el=>ST_GRP[el]?ST_GRP[el].v:ST_VAL[el];
 const stSub=t=>t.replace(/_(\d)/g,(m,d)=>'₀₁₂₃₄₅₆₇₈₉'[d]);
 const stGrpBtn=k=>{const g=ST_GRP[k];return g.btn||(g.v===2?'–'+stSub(g.t)+'–':'–'+stSub(g.t))};
@@ -63,6 +92,13 @@ const ST_LIB={
   ethaanzuurG:['ethaanzuur','C 0 0;COOH 1 0','0-1'],propaanzuurG:['propaanzuur','C 0 0;C 1 0;COOH 2 0','0-1,1-2'],
   glycineG:['aminoethaanzuur (glycine)','NH2 0 0;C 1 0;COOH 2 0','0-1,1-2'],ethanalG:['ethanal','C 0 0;CHO 1 0','0-1'],
   methylethanoaatG:['methylethanoaat','C 0 0;COO 1 0;C 2 0','0-1,1-2'],ethylethanoaatG:['ethylethanoaat','C 0 0;COO 1 0;C 2 0;C 3 0','0-1,1-2,2-3']},
+ 'Ringen (zeshoekig rooster)':{
+  benzeen:['benzeen','C 0 -1;C 1 -1;C 1 0;C 0 1;C -1 0;C -1 -1','0=1,1-2,2=3,3-4,4=5,5-0','hex'],
+  methylbenzeen:['methylbenzeen','C 0 -1;C 1 -1;C 1 0;C 0 1;C -1 0;C -1 -1;C 2 -1','0=1,1-2,2=3,3-4,4=5,5-0,1-6','hex'],
+  fenol:['hydroxybenzeen (fenol)','C 0 -1;C 1 -1;C 1 0;C 0 1;C -1 0;C -1 -1;O 2 -1','0=1,1-2,2=3,3-4,4=5,5-0,1-6','hex'],
+  benzeenzuur:['benzeencarbonzuur','C 0 -1;C 1 -1;C 1 0;C 0 1;C -1 0;C -1 -1;C 2 -1;O 2 -2;O 3 -1','0=1,1-2,2=3,3-4,4=5,5-0,1-6,6=7,6-8','hex'],
+  aminobenzeen:['aminobenzeen (aniline)','C 0 -1;C 1 -1;C 1 0;C 0 1;C -1 0;C -1 -1;N 2 -1','0=1,1-2,2=3,3-4,4=5,5-0,1-6','hex'],
+  chloorbenzeen:['chloorbenzeen','C 0 -1;C 1 -1;C 1 0;C 0 1;C -1 0;C -1 -1;Cl 2 -1','0=1,1-2,2=3,3-4,4=5,5-0,1-6','hex']},
  'Overige':{
   methaanamine:['methaanamine','C 0 0;N 1 0','0-1'],ethanal:['ethanal','C 0 0;C 1 0;O 1 -1','0-1,1=2'],
   propanon:['propanon','C 0 0;C 1 0;C 2 0;O 1 -1','0-1,1-2,1=3'],
@@ -71,7 +107,7 @@ const ST_LIB={
 };
 const ST_FLAT=Object.assign({},...Object.values(ST_LIB));
 
-const ST0={atoms:[],bonds:[],nid:1,marks:[],sel:null,tool:'draw',el:'C',preset:'ethanol',view:'full',hMode:'show',lp:'none',size:'M',
+const ST0={atoms:[],bonds:[],nid:1,marks:[],sel:null,tool:'draw',el:'C',preset:'ethanol',grid:'square',view:'full',hMode:'show',lp:'none',size:'M',
   label:'none',gname:'off',grp:'compact',custom:'CH',markStyle:'a',name:'',nameFor:'',title:'',caption:'',answer:'off'};
 let sst;try{sst=JSON.parse(localStorage.getItem('sf.structuur')||'null')}catch(e){}
 const stNew=!sst;sst=Object.assign(clone(ST0),sst||{});sst.sel=null;
@@ -83,8 +119,9 @@ const stAtXY=(x,y)=>sst.atoms.find(a=>a.x===x&&a.y===y);
 const stBond=(a,b)=>sst.bonds.find(o=>(o.a===a&&o.b===b)||(o.a===b&&o.b===a));
 const stNb=id=>sst.bonds.filter(o=>o.a===id||o.b===id).map(o=>({id:o.a===id?o.b:o.a,o:o.o}));
 const stOrder=id=>stNb(id).reduce((s,n)=>s+n.o,0);
-const stAdj=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))===1;
-const stIn=(x,y)=>x>=0&&y>=0&&x<ST_GX&&y<ST_GY;
+const stHex=()=>sst.grid==='hex',stGX=()=>stHex()?17:ST_GX;
+const stAdj=(a,b)=>gAdj(sst.grid,a,b);
+const stIn=(x,y)=>x>=0&&y>=0&&x<stGX()&&y<ST_GY;
 function stAdd(el,x,y){const a={id:sst.nid++,el,x,y};sst.atoms.push(a);return a}
 function stDel(id){sst.atoms=sst.atoms.filter(a=>a.id!==id);sst.bonds=sst.bonds.filter(b=>b.a!==id&&b.b!==id);sst.marks=sst.marks.filter(m=>m!==id);if(sst.sel===id)sst.sel=null}
 function stSave(){stHist.push(JSON.stringify({atoms:sst.atoms,bonds:sst.bonds,nid:sst.nid,marks:sst.marks}));if(stHist.length>60)stHist.shift()}
@@ -98,27 +135,22 @@ function combos(arr,k){if(!k)return[[]];const out=[];arr.forEach((v,i)=>combos(a
 // Vul elk atoom aan met H-atomen tot het juiste aantal bindingen. Geeft het aantal H-atomen terug waarvoor geen plek was.
 function stFillH(){let short=0;
   for(const a of [...sst.atoms]){if(a.el==='H'||!(a.el in ST_VAL))continue;
-    const need=ST_VAL[a.el]-stOrder(a.id);if(need<=0)continue;
-    const occ=stNb(a.id).map(n=>{const b=stAt(n.id);return Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI});
-    const free=[];ST_DIRS.forEach(([dx,dy],k)=>{if(stIn(a.x+dx,a.y+dy)&&!stAtXY(a.x+dx,a.y+dy))free.push(k)});
-    // heeft het atoom al twee of meer bindingen, dan komen de H-atomen recht (zoals in het boek), als daar plek is
-    const orth=free.filter(k=>k%2===0);const cand=occ.length>=2&&orth.length>=need?orth:free;
-    const n=Math.min(need,cand.length);short+=need-n;if(!n)continue;
-    // kies de richtingen die zo ver mogelijk van elkaar en van de bestaande bindingen af liggen (laagste 'afstoting')
-    let best=null,be=Infinity;
-    for(const c of combos(cand,n)){const ang=c.map(k=>k*45),all=[...occ,...ang];let e=0;
-      for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++)e+=1/Math.max(angSep(all[i],all[j]),1);
-      // bij gelijkspel: zo ver mogelijk van de bestaande bindingen (=CH₂ symmetrisch), dan recht, dan horizontaal
-      e-=ang.reduce((t,x)=>t+occ.reduce((u,y)=>u+angSep(x,y),0),0)*1e-6+ang.filter(t=>t%90===0).length*1e-5+ang.filter(t=>t%180===0).length*1e-6;
-      if(e<be-1e-9){be=e;best=c}}
-    best.forEach(k=>{const h=stAdd('H',a.x+ST_DIRS[k][0],a.y+ST_DIRS[k][1]);sst.bonds.push({a:a.id,b:h.id,o:1})});
+    const need=stExpB(a)-stOrder(a.id);if(need<=0)continue;
+    const occ=stNb(a.id).map(n=>gAng(sst.grid,a,stAt(n.id)));
+    const best=gFill(sst.grid,a,need,occ,(x,y)=>stIn(x,y)&&!stAtXY(x,y));short+=need-best.length;
+    best.forEach(q=>{const h=stAdd('H',q.x,q.y);sst.bonds.push({a:a.id,b:h.id,o:1})});
   }
   return short;
 }
+// Wissel van rooster: de atomen houden hun roosterpunt; losse H-atomen worden opnieuw geplaatst
+function stSetGrid(g){if(g===sst.grid)return;stSave();
+  const hs=sst.atoms.filter(stTermH);hs.forEach(h=>stDel(h.id));sst.grid=g;if(hs.length)stFillH();sst.sel=null}
 function stLoad(id){const m=ST_FLAT[id];if(!m)return;
   const at=m[1].split(';').map(t=>{const[e,x,y]=t.trim().split(/\s+/);return{el:e,x:+x,y:+y}});
   const xs=at.map(a=>a.x),ys=at.map(a=>a.y);
-  const ox=Math.floor((ST_GX-1-(Math.max(...xs)-Math.min(...xs)))/2)-Math.min(...xs),oy=Math.floor((ST_GY-1-(Math.max(...ys)-Math.min(...ys)))/2)-Math.min(...ys);
+  if(m[3]==='hex')sst.grid='hex';
+  let ox=Math.floor((stGX()-1-(Math.max(...xs)-Math.min(...xs)))/2)-Math.min(...xs);if(stHex()&&gPar(ox))ox--;   // zeshoekig: even verschuiven, anders klapt de zigzag om
+  const oy=Math.floor((ST_GY-1-(Math.max(...ys)-Math.min(...ys)))/2)-Math.min(...ys);
   sst.atoms=[];sst.bonds=[];sst.marks=[];sst.sel=null;sst.nid=1;
   const ids=at.map(a=>stAdd(a.el,a.x+ox,a.y+oy).id);
   (m[2]?m[2].split(','):[]).forEach(t=>{const r=t.trim().match(/^(\d+)([-=#])(\d+)$/);if(r)sst.bonds.push({a:ids[+r[1]],b:ids[+r[3]],o:{'-':1,'=':2,'#':3}[r[2]]})});
@@ -146,11 +178,11 @@ if(stNew)stLoad(sst.preset);   // eerste bezoek: begin met ethanol
 function stCheck(){const w=[],bad=new Set();
   if(!sst.atoms.length){w.push('Er is nog niets getekend. Kies een voorbeeld of klik op het rooster.');return{w,bad}}
   const over={},under={};
-  sst.atoms.forEach(a=>{const v=stVal(a.el);if(v==null)return;const n=stOrder(a.id);
+  sst.atoms.forEach(a=>{const v=stExpB(a);if(v==null)return;const n=stOrder(a.id);
     if(n>v){bad.add(a.id);over[a.el]=(over[a.el]||0)+1}else if(n<v){bad.add(a.id);under[a.el]=(under[a.el]||0)+1}});
   const naam=e=>(EL.find(x=>x&&x[0]===e)||[0,ST_NAAM[e]||e])[1];
   const zin=(e,c,wat)=>{const g=ST_GRP[e];if(g)return `${c===1?'Eén':c} ${g.n}${c>1?'en hebben':' heeft'} ${wat} bindingen (de ${g.n} heeft er ${g.v}).`;
-    return `${c===1?'Eén':c} ${e}-atoom${c>1?'en hebben':' heeft'} ${wat} bindingen (${naam(e)} vormt er ${ST_VAL[e]}).`};
+    return `${c===1?'Eén':c} ${e}-atoom${c>1?'en hebben':' heeft'} ${wat} bindingen (${naam(e)} vormt er ${ST_VAL[e]}${sst.atoms.some(a=>a.el===e&&(a.rad||a.chg==='+'||a.chg==='−'))?', minder of meer met een lading of radicaal':''}).`};
   for(const[e,c]of Object.entries(over))w.push(zin(e,c,'te veel'));
   for(const[e,c]of Object.entries(under))w.push(zin(e,c,'te weinig')+(e==='H'||ST_GRP[e]?'':' Klik op ‘Vul H-atomen aan’ of maak een dubbele binding.'));
   return{w,bad};
@@ -168,9 +200,18 @@ const ST_EXP1={
   COOCH3:['C',[['O',6,-1,2],['O',0,-1,1],['CH3',0,1,1]]],
 };
 // Tweewaardige groepen in een horizontale keten: de rest rechts schuift één plek op. [atomen links→rechts, =O bij index, H omlaag bij index]
+// Zeshoekig rooster: richtingen in stappen van 60° (0 = rechtdoor, −1 en 1 = 60° opzij), zodat C(=O)–OH hoeken van 120° krijgt
+const ST_EXP1H={
+  COOH:['C',[['O',-1,-1,2],['OH',1,-1,1]]],
+  CHO:['C',[['O',-1,-1,2],['H',1,-1,1]]],
+  CH3:['C',[['H',-1,-1,1],['H',0,-1,1],['H',1,-1,1]]],
+  NH2:['N',[['H',-1,-1,1],['H',1,-1,1]]],
+  CN:['C',[['N',0,-1,3]]],
+  COOCH3:['C',[['O',-1,-1,2],['O',1,-1,1],['CH3',0,1,1]]],
+};
 const ST_EXP2={COO:[['C','O'],0,-1],OOC:[['O','C'],1,-1],CONH:[['C','N'],0,1],NHCO:[['N','C'],1,0]};
 // Geeft een uitgebreide kopie van atomen en bindingen; het model zelf blijft compact.
-function stExpand(){let atoms=sst.atoms.map(a=>({...a})),bonds=sst.bonds.map(b=>({...b}));let nid=1e6;
+function stExpand(){const k=sst.grid;let atoms=sst.atoms.map(a=>({...a})),bonds=sst.bonds.map(b=>({...b}));let nid=1e6;
   const at=id=>atoms.find(a=>a.id===id),xy=(x,y)=>atoms.find(a=>a.x===x&&a.y===y);
   const nbs=id=>bonds.filter(b=>b.a===id||b.b===id).map(b=>at(b.a===id?b.b:b.a));
   // tweewaardig: van rechts naar links, zodat het opschuiven elkaar niet in de weg zit
@@ -182,14 +223,18 @@ function stExpand(){let atoms=sst.atoms.map(a=>({...a})),bonds=sst.bonds.map(b=>
     g.el=els[0];g.gn=nm;const h={id:nid++,el:els[1],x:g.x+1,y:g.y};atoms.push(h);
     bonds.push({a:g.id,b:h.id,o:1},{a:h.id,b:right.id,o:1});
     const pair=[g,h];
-    const up=pair[io];let oy=xy(up.x,up.y-1)?1:-1;atoms.push({id:nid,el:'O',x:up.x,y:up.y+oy});bonds.push({a:up.id,b:nid++,o:2});
-    if(ih>=0){const n=pair[ih];atoms.push({id:nid,el:'H',x:n.x,y:n.y-oy});bonds.push({a:n.id,b:nid++,o:1})}});
+    // =O en H op de vrije plek die het verst van de bindingen af ligt (bij gelijkspel: O boven, H aan de andere kant)
+    const spot=(a,up)=>{const occ=nbs(a.id).map(n=>gAng(k,a,n));let best=null,bs=-1;
+      gNbs(k,a.x,a.y).forEach(([x,y])=>{if(xy(x,y))return;const t=gAng(k,a,{x,y}),sc=Math.min(...occ.map(o=>angSep(o,t)))+((up?t<0:t>0)?.5:0);if(sc>bs){bs=sc;best={x,y,t}}});return best};
+    const up=pair[io],so=spot(up,true);if(!so)return;atoms.push({id:nid,el:'O',x:so.x,y:so.y});bonds.push({a:up.id,b:nid++,o:2});
+    if(ih>=0){const n=pair[ih],sh=spot(n,so.t>0);if(sh){atoms.push({id:nid,el:'H',x:sh.x,y:sh.y});bonds.push({a:n.id,b:nid++,o:1})}}});
   atoms.filter(a=>ST_EXP1[a.el]).forEach(g=>{const nb=nbs(g.id);if(nb.length!==1)return;
-    const r=ST_DIRS.findIndex(([dx,dy])=>dx===g.x-nb[0].x&&dy===g.y-nb[0].y);if(r<0)return;
-    const[el,parts]=ST_EXP1[g.el];
+    const th=gAng(k,nb[0],g),step=k==='hex'?60:45,spec=(k==='hex'?ST_EXP1H:ST_EXP1)[g.el];if(!spec)return;
+    const[el,parts]=spec;
+    const toward=(from,ang)=>{const q=gNbs(k,from.x,from.y).find(([x,y])=>angSep(gAng(k,from,{x,y}),ang)<5);return q?{x:q[0],y:q[1]}:null};
     // probeer de groep zoals hij staat en anders gespiegeld; past hij nergens, dan blijft hij compact
     for(const flip of[1,-1]){const pos=[];let ok=true;
-      parts.forEach(([e,d,to])=>{const from=to<0?g:pos[to];if(!from){ok=false;return}const k=((r+flip*d)%8+8)%8,x=from.x+ST_DIRS[k][0],y=from.y+ST_DIRS[k][1];
+      parts.forEach(([e,d,to])=>{const from=to<0?g:pos[to];if(!from){ok=false;return}const q=toward(from,th+flip*d*step);if(!q){ok=false;return}const{x,y}=q;
         if(xy(x,y)||pos.some(p=>p.x===x&&p.y===y))ok=false;pos.push({x,y})});
       if(!ok)continue;
       const nm=ST_GRP[g.el].n;g.el=el;g.gn=nm;const ids=parts.map((pt,i)=>{const a={id:nid++,el:pt[0],x:pos[i].x,y:pos[i].y};atoms.push(a);return a.id});
@@ -199,8 +244,8 @@ function stExpand(){let atoms=sst.atoms.map(a=>({...a})),bonds=sst.bonds.map(b=>
 
 /* ---------- Tekenen ---------- */
 // Posities in roostereenheden; een schuine binding naar een eind-H wordt korter getekend (oogt als 120°).
-function stPos(){const P=new Map();sst.atoms.forEach(a=>P.set(a.id,{x:a.x,y:a.y}));
-  sst.atoms.forEach(a=>{if(!stTermH(a))return;const p=stAt(stNb(a.id)[0].id);
+function stPos(){const P=new Map();sst.atoms.forEach(a=>P.set(a.id,gPos(sst.grid,a.x,a.y)));
+  if(!stHex())sst.atoms.forEach(a=>{if(!stTermH(a))return;const p=stAt(stNb(a.id)[0].id);
     if(a.x!==p.x&&a.y!==p.y)P.set(a.id,{x:p.x+(a.x-p.x)*.75,y:p.y+(a.y-p.y)*.75})});
   return P;
 }
@@ -232,7 +277,7 @@ function stDraw(o){
   // Editor: selectie, fout aantal bindingen en mogelijke plekken naast het geselecteerde atoom
   if(o.ed){const sel=o.ed.sel&&stAt(o.ed.sel);
     if(sel){const p=P.get(sel.id);s+=`<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="${r1(F*.95)}" fill="#e1ebfb" stroke="#1f5fbf" stroke-width="1.5"/>`;
-      if(o.ed.tool==='draw')ST_DIRS.forEach(([dx,dy])=>{const x=sel.x+dx,y=sel.y+dy;if(stIn(x,y)&&!stAtXY(x,y))s+=`<circle cx="${x*S}" cy="${y*S}" r="4.5" fill="#1f5fbf" opacity=".45"/>`})}
+      if(o.ed.tool==='draw')gNbs(sst.grid,sel.x,sel.y).forEach(([x,y])=>{if(stIn(x,y)&&!stAtXY(x,y)){const q=gPos(sst.grid,x,y);s+=`<circle cx="${r1(q.x*S)}" cy="${r1(q.y*S)}" r="4.5" fill="#1f5fbf" opacity=".45"/>`}})}
     o.ed.bad.forEach(id=>{const p=P.get(id);if(p)s+=`<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="${r1(F*.85)}" fill="none" stroke="#d9480f" stroke-width="1.5" stroke-dasharray="3 2.5"/>`})}
   // Bindingen
   const sw=r1(S*.034);
@@ -248,17 +293,23 @@ function stDraw(o){
     if(!l.blank)s+=fmt(l.txt,p.x+l.dx,p.y+F*.36,F,l.anchor);
     const occ=stNb(id).map(n=>{const q=P.get(n.id);return Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI});
     if(l.right>l.left+2)occ.push(0);if(l.left>l.right+2)occ.push(180);
+    if(a.chg)occ.push(-45);   // plek voor de lading rechtsboven vrijhouden
     let lpd=[];const ve=ST_VE[a.el];
-    if(o.lp!=='none'&&!o.grouped&&ve){const n=Math.floor((ve-stOrder(id))/2);if(n>0&&n<=4)lpd=freeDirs(occ,n,25)}
+    if(o.lp!=='none'&&!o.grouped&&ve){const n=Math.floor((ve-stOrder(id)-(a.rad||0)+(a.chg==='−'?1:a.chg==='+'?-1:0))/2);if(n>0&&n<=4)lpd=freeDirs(occ,n,25)}
     lpd.forEach(d=>{const t=d*Math.PI/180,r=away(l,t,F*.32),cx=p.x+r*Math.cos(t),cy=p.y+r*Math.sin(t),nx=-Math.sin(t),ny=Math.cos(t);
       if(o.lp==='dot'){const q=F*.17;s+=`<circle cx="${r1(cx+nx*q)}" cy="${r1(cy+ny*q)}" r="${r1(F*.1)}"/><circle cx="${r1(cx-nx*q)}" cy="${r1(cy-ny*q)}" r="${r1(F*.1)}"/>`}
       else{const q=F*.31;s+=`<line x1="${r1(cx+nx*q)}" y1="${r1(cy+ny*q)}" x2="${r1(cx-nx*q)}" y2="${r1(cy-ny*q)}" stroke="#000" stroke-width="${sw}"/>`}
       ext(cx-F*.35,cy-F*.35,cx+F*.35,cy+F*.35)});
+    // radicaal (ongepaard elektron) en lading rechtsboven
+    const used=[...occ,...lpd];
+    if(a.rad){const d=freeDirs(used,1,10)[0],t=d*Math.PI/180,r=away(l,t,F*.3),cx=p.x+r*Math.cos(t),cy=p.y+r*Math.sin(t);used.push(d);
+      s+=`<circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(F*.13)}"/>`;ext(cx-F*.2,cy-F*.2,cx+F*.2,cy+F*.2)}
+    if(a.chg){const cx=p.x+l.right+F*.08,cy=p.y-F*.42,fs=F*.72;s+=fmt(a.chg,cx,cy,fs,'start');used.push(-45);ext(cx,cy-fs*.8,cx+textW(a.chg,fs),cy+fs*.2)}
     if(l.g&&l.g.n&&o.gname){const fs=F*.62,cx=p.x+(l.right-l.left)/2,down=occ.some(t=>t>45&&t<135),cy=down?p.y-F*.95:p.y+F*1.25;
       s+=`<text x="${r1(cx)}" y="${r1(cy)}" font-size="${r1(fs)}" font-style="italic" text-anchor="middle" fill="#444">${l.g.n}</text>`;
       const hw=textW(l.g.n,fs)/2;ext(cx-hw,cy-fs,cx+hw,cy+fs*.3)}
     const mi=o.marks?sst.marks.indexOf(id):-1;
-    if(mi>=0){const d=freeDirs([...occ,...lpd],1,-10)[0],t=d*Math.PI/180,r=away(l,t,F*.62),cx=p.x+r*Math.cos(t),cy=p.y+r*Math.sin(t);
+    if(mi>=0){const d=freeDirs(used,1,-10)[0],t=d*Math.PI/180,r=away(l,t,F*.62),cx=p.x+r*Math.cos(t),cy=p.y+r*Math.sin(t);
       const tx=letters?letters[mi%26]:String(mi+1),fs=F*.78;
       s+=`<text x="${r1(cx)}" y="${r1(cy+fs*.35)}" font-size="${r1(fs)}" font-style="italic" text-anchor="middle" ${HALO}>${tx}</text>`;ext(cx-fs*.5,cy-fs*.6,cx+fs*.5,cy+fs*.6)}
   });
@@ -288,8 +339,8 @@ function stWarn(){const{w,bad}=stCheck();lastWarn=w;
 function buildST(){stWarn();return stSVG(stOpt())}
 
 /* ---------- Editor ---------- */
-function stView(){const bad=stWarn();const E=ST_E,W=ST_M*2+(ST_GX-1)*E,H=ST_M*2+(ST_GY-1)*E;let g='';
-  for(let y=0;y<ST_GY;y++)for(let x=0;x<ST_GX;x++)g+=`<circle cx="${x*E}" cy="${y*E}" r="1.7" fill="#c3cad5"/>`;
+function stView(){const bad=stWarn();const E=ST_E,k=sst.grid,GX=stGX(),W=ST_M*2+gPos(k,GX-1,0).x*E,H=ST_M*2+(ST_GY-(stHex()?.5:1))*E;let g='';
+  for(let y=0;y<ST_GY;y++)for(let x=0;x<GX;x++){const q=gPos(k,x,y);g+=`<circle cx="${r1(q.x*E)}" cy="${r1(q.y*E)}" r="1.7" fill="#c3cad5"/>`}
   const D=stDraw({S:E,F:17,grouped:false,hMode:'show',lp:sst.lp,marks:true,markStyle:sst.markStyle,ed:{sel:sst.sel,bad,tool:sst.tool}});
   return svgWrap(W,H,`<g transform="translate(${ST_M},${ST_M})">${g}${D.s}</g>`).replace('<svg ','<svg style="cursor:crosshair;touch-action:manipulation" role="img" aria-label="Tekenvlak" ');
 }
@@ -299,12 +350,14 @@ function stPaperClick(e){const svg=e.currentTarget.querySelector('svg');if(!svg|
   const x=(q.x-ST_M)/ST_E,y=(q.y-ST_M)/ST_E,P=stPos();
   let hitA=null,d0=.4;sst.atoms.forEach(a=>{const p=P.get(a.id),d=Math.hypot(p.x-x,p.y-y);if(d<d0){d0=d;hitA=a}});
   let hitB=null;if(!hitA){let b0=.2;sst.bonds.forEach(b=>{const d=segDist(x,y,P.get(b.a),P.get(b.b));if(d<b0){b0=d;hitB=b}})}
-  const gx=Math.round(x),gy=Math.round(y);
-  const pt2=!hitA&&!hitB&&Math.hypot(gx-x,gy-y)<.45&&stIn(gx,gy)&&!stAtXY(gx,gy)?{x:gx,y:gy}:null;
+  const n=gNear(sst.grid,x,y);
+  const pt2=!hitA&&!hitB&&n.d<.45&&stIn(n.x,n.y)&&!stAtXY(n.x,n.y)?{x:n.x,y:n.y}:null;
   return stClick(hitA,hitB,pt2);
 }
 function stClick(a,b,pt){
   if(sst.tool==='erase'){if(a){stSave();stDel(a.id)}else if(b){stSave();sst.bonds=sst.bonds.filter(x=>x!==b)}else return false;return}
+  if(sst.tool==='chg'){if(!a)return false;stSave();const c=['','+','−','δ+','δ−'];a.chg=c[(c.indexOf(a.chg||'')+1)%c.length];return}
+  if(sst.tool==='rad'){if(!a)return false;stSave();a.rad=a.rad?0:1;return}
   if(sst.tool==='mark'){if(!a)return false;stSave();const i=sst.marks.indexOf(a.id);if(i<0)sst.marks.push(a.id);else sst.marks.splice(i,1);return}
   if(b){stSave();b.o=b.o%3+1;return}                                   // enkel → dubbel → drievoudig → enkel
   if(pt){stSave();const s=sst.sel&&stAt(sst.sel);const n=stAdd(sst.el,pt.x,pt.y);
@@ -321,10 +374,13 @@ function stSetEl(el){sst.el=el;const a=sst.sel&&stAt(sst.sel);if(a&&a.el!==el){s
 function stPanel(){const t=sst.tool,sel=sst.sel&&stAt(sst.sel);
   const hint={draw:'Klik op een leeg punt om een atoom te zetten. Is er al een atoom gekozen (blauw), dan komt er meteen een binding bij als het nieuwe punt ernaast ligt. Klik twee buuratomen na elkaar aan om ze te verbinden. Klik op een binding om te wisselen tussen enkel, dubbel en drievoudig.',
     erase:'Klik op een atoom of een binding om die weg te halen.',
+    chg:'Klik op een atoom om te wisselen tussen geen lading, +, −, δ+ en δ−. Bij een lading verandert ook het aantal bindingen dat het atoom hoort te hebben (O⁻ heeft er één, N⁺ vier).',
+    rad:'Klik op een atoom om er een ongepaard elektron (radicaal •) bij te zetten of weg te halen.',
     mark:'Klik op een atoom om er een letter bij te zetten, bijvoorbeeld voor een vraag als “Welk C-atoom …”. Nog een keer klikken haalt de letter weg.'}[t];
   let h=`<div class="sec"><h3>Molecuul</h3>
     <div class="row"><label for="stp">Begin met een voorbeeld</label><select id="stp" data-k="preset" data-rebuild><option value="">Kies een molecuul …</option>${Object.entries(ST_LIB).map(([g,l])=>`<optgroup label="${g}">${Object.entries(l).map(([id,v])=>`<option value="${id}" ${sst.preset===id?'selected':''}>${esc(v[0])}</option>`).join('')}</optgroup>`).join('')}</select></div>
-    <div class="row"><span class="lab">Gereedschap</span>${seg('tool',[['draw','Tekenen'],['erase','Gum'],['mark','Letters']],t)}</div>
+    <div class="row"><span class="lab">Rooster</span><div class="seg" role="group">${[['square','Recht'],['hex','Zeshoekig (zigzag, ringen)']].map(([v,l])=>`<button type="button" data-act="grid" data-val="${v}" aria-pressed="${(sst.grid||'square')===v}">${l}</button>`).join('')}</div></div>
+    <div class="row"><span class="lab">Gereedschap</span>${seg('tool',[['draw','Tekenen'],['erase','Gum'],['chg','Lading'],['rad','Radicaal •'],['mark','Letters']],t)}</div>
     ${t==='draw'?`<div class="row"><span class="lab">Atoom${sel?' (verandert ook het gekozen atoom)':''}</span><div class="seg" role="group">${ST_ELS.map(e=>`<button type="button" data-act="el" data-val="${e}" aria-pressed="${sst.el===e}">${e}</button>`).join('')}</div></div>
     <div class="row"><span class="lab">Groep (in één keer, als –OH in plaats van –O–H)</span><div class="seg" role="group" style="flex-wrap:wrap">${Object.entries(ST_GRP).filter(([,g])=>!g.poly).map(([k,g])=>`<button type="button" data-act="el" data-val="${k}" aria-pressed="${sst.el===k}" title="${g.n}">${stGrpBtn(k)} <small style="opacity:.75">${g.n}</small></button>`).join('')}</div></div>
     <div class="row"><label for="st-cus">Eigen tekst in plaats van een atoom (bijv. CH, CH_2, C_6H_5; _ = subscript)</label>
@@ -358,6 +414,7 @@ const STRUCT={key:'sf.structuur',st:()=>sst,build:buildST,view:stView,panel:stPa
   onChange:k=>{if(k==='preset'&&sst.preset){stSave();stLoad(sst.preset)}if(k==='tool')sst.sel=null;if(k==='name')sst.nameFor=''},
   act:(a,b)=>{
     if(a==='el')stSetEl(b.dataset.val);
+    if(a==='grid')stSetGrid(b.dataset.val);
     if(a==='useCustom'){const t=(sst.custom||'').trim();if(!t)return false;sst.el=t}   // alleen kiezen, het gekozen atoom blijft zoals het is
     if(a==='setCustom'){const t=(sst.custom||'').trim();if(!t)return false;stSetEl(t)}
     if(a==='fillH'){stSave();const n=stFillH();if(n)stNote=`Er was geen plek voor ${n} H-atoom${n>1?'en':''}. Zet ${n>1?'die':'dat'} zelf neer.`}

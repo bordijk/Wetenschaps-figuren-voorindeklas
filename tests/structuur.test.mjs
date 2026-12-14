@@ -127,3 +127,48 @@ test('eigen tekst in plaats van een atoom: CH en CH_2 als label, telt mee in de 
   s.el = 'xyz'; app.stClick(null, null, { x: 8, y: 5 });
   assert.ok(!/NaN|undefined/.test(app.buildST()));
 });
+
+test('zeshoekig rooster: buren, benzeenring en zigzag', () => {
+  // elk punt heeft 6 buren, allemaal op afstand 1
+  for (const [x, y] of [[4, 3], [5, 3]]) {
+    const p = app.gPos('hex', x, y); let n = 0;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      if (!dx && !dy) continue;
+      const q = app.gPos('hex', x + dx, y + dy), d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (app.gAdj('hex', { x, y }, { x: x + dx, y: y + dy })) { n++; assert.ok(Math.abs(d - 1) < 1e-9); }
+    }
+    assert.equal(n, 6);
+  }
+  const g = app.gNear('hex', app.gPos('hex', 7, 2).x + .1, app.gPos('hex', 7, 2).y - .1);
+  assert.equal(g.x, 7); assert.equal(g.y, 2);
+  for (const [id, f] of [['benzeen', 'C_{6}H_{6}'], ['methylbenzeen', 'C_{7}H_{8}'], ['fenol', 'C_{6}H_{6}O'], ['benzeenzuur', 'C_{7}H_{6}O_{2}']]) {
+    app.stLoad(id);
+    assert.equal(app.sst.grid, 'hex');
+    assert.equal(app.stFormulas(), f, id);
+    assert.equal(app.stCheck().w.length, 0, `${id}: ${app.stCheck().w}`);
+    // alle bindingen even lang (1 roostereenheid): een echte zeshoek
+    for (const b of app.sst.bonds) { const A = app.sst.atoms.find(a => a.id === b.a), B = app.sst.atoms.find(a => a.id === b.b);
+      const p = app.gPos('hex', A.x, A.y), q = app.gPos('hex', B.x, B.y); assert.ok(Math.abs(Math.hypot(q.x - p.x, q.y - p.y) - 1) < 1e-9, id); }
+    assert.ok(!/NaN|undefined/.test(app.buildST()));
+  }
+  // propaan op het zeshoekige rooster: zigzag met kloppende H-atomen; terug naar recht werkt ook
+  app.stLoad('propaan'); app.stSetGrid('hex');
+  assert.equal(app.stFormulas(), 'C_{3}H_{8}'); assert.equal(app.stCheck().w.length, 0);
+  app.sst.grp = 'expand'; app.stLoad('propaanzuurG'); app.stSetGrid('hex'); assert.ok(!/NaN|undefined/.test(app.buildST())); app.sst.grp = 'compact';
+  assert.ok(!/NaN|undefined/.test(app.stView()));
+  app.stSetGrid('square'); app.stLoad('propaan');
+  assert.equal(app.stCheck().w.length, 0);
+});
+
+test('ladingen en radicalen in de structuurformule-editor', () => {
+  app.stLoad('methanol');
+  const s = app.sst, o = s.atoms.find(a => a.el === 'O'), h = s.atoms.find(a => a.el === 'H' && s.bonds.some(b => (b.a === a.id && b.b === o.id) || (b.b === a.id && b.a === o.id)));
+  s.tool = 'erase'; app.stClick(h, null, null);
+  s.tool = 'chg'; app.stClick(o, null, null); app.stClick(o, null, null);   // + → −
+  assert.equal(o.chg, '−');
+  assert.equal(app.stCheck().w.length, 0, 'methanolaat-ion: O⁻ met één binding klopt');
+  assert.match(app.buildST(), />−</);
+  s.tool = 'rad'; const c = s.atoms.find(a => a.el === 'C'); app.stClick(c, null, null);
+  assert.ok(app.stCheck().w.some(t => t.includes('te veel')));
+  s.tool = 'draw';
+});

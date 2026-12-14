@@ -2,7 +2,7 @@
 // Drie manieren om te beginnen: een polymeer opbouwen uit monomeren (additie, polyester, polyamide),
 // een stap uit een reactiemechanisme (met halve pijlen/vishaken en volle pijlen) of vrij tekenen.
 // Alles komt in hetzelfde model terecht en is daarna met de hand te bewerken door op de figuur te klikken.
-// Gebruikt van structuur.js: ST_VAL, ST_VE, ST_GRP, ST_DIRS, ST_SIZE, ST_LET, angSep, combos, segDist, stGrpBtn; van lewis.js: freeDirs.
+// Gebruikt van structuur.js: ST_VAL, ST_VE, ST_GRP, stExpB, gPos, gNbs, gAdj, gAng, gNear, gFill, HX, ST_SIZE, ST_LET, angSep, combos, segDist, stGrpBtn; van lewis.js: freeDirs.
 const PO_E=40,PO_M=24;                       // roosterafstand en marge in de editor
 const PO_ELS=['C','H','O','N','Cl','Br','F','S','R','~','*'];
 const PO_ELNAAM={'~':'golfje','*':'open eind (voor haakjes)',R:'R (rest)'};
@@ -61,7 +61,7 @@ const PO_MECH={
 
 const PO0={mode:'poly',ptype:'add',mono:'etheen',diol:'glycol',zuur:'barn',amin:'hexdiam',een:'melkzuur',show:'rx',not:'wave',units:2,endSt:'tilde',endV:1,brkSt:'[',
   unitBox:'off',split:'off',mech:'prop1',
-  M:null,sel:null,as:null,tool:'draw',el:'C',custom:'CH',arrowH:'h',txt:'+',
+  M:null,sel:null,as:null,tool:'draw',grid:'square',el:'C',custom:'CH',arrowH:'h',txt:'+',
   view:'full',lp:'none',size:'M',hMode:'show',markStyle:'a',gname:'off',label:'none',name:'',title:'',caption:'',blank:'none',answer:'off'};
 let pst;try{pst=JSON.parse(localStorage.getItem('sf.polymeer')||'null')}catch(e){}
 pst=Object.assign(clone(PO0),pst||{});if(!pst.endV){pst.endSt='tilde';pst.endV=1}   // liggend golfje is nu de standaard
@@ -77,10 +77,8 @@ const poNb=(M,id)=>M.bonds.filter(o=>o.a===id||o.b===id).map(o=>({id:o.a===id?o.
 const poOrder=(M,id)=>poNb(M,id).reduce((s,n)=>s+n.o,0);
 const poPseudo=el=>el==='~'||el==='*';
 // Verwacht aantal bindingen, rekening houdend met een radicaal en een lading
-function poExp(a){const v=stVal(a.el);if(v==null)return null;let e=v-(a.rad||0);
-  // C⁺ en C⁻ hebben 3 bindingen, H⁺ en Cl⁻ geen, N⁺ en O⁺ één meer, N⁻ en O⁻ één minder
-  if(a.chg==='+'||a.chg==='−'){const s=a.chg==='+'?1:-1;e+=a.el==='C'||a.el==='B'||a.el==='H'?-1:ST_VAL[a.el]===1?(s<0?-1:1):s}
-  return Math.max(e,0)}
+const poExp=stExpB;   // verwacht aantal bindingen (structuur.js), met radicaal en lading
+const poK=()=>pst.grid==='hex'?'hex':'square',poTX=()=>poK()==='hex'?HX:1;   // rooster; tekst en kaders schalen mee in de breedte
 function poAdd(M,el,x,y,ex){const a=Object.assign({id:M.nid++,el,x,y},ex||{});M.atoms.push(a);return a}
 function poLink(M,a,b,o=1){M.bonds.push({a:a.id,b:b.id,o})}
 function poDel(M,id){M.atoms=M.atoms.filter(a=>a.id!==id);M.bonds=M.bonds.filter(b=>b.a!==id&&b.b!==id);M.marks=M.marks.filter(m=>m!==id);
@@ -95,16 +93,9 @@ function poUndo(){const h=poHist.pop();if(h){pst.M=JSON.parse(h);pst.sel=null;ps
 function poFillH(M){let short=0;
   for(const a of [...M.atoms]){if(a.el==='H'||ST_GRP[a.el]||!(a.el in ST_VAL))continue;
     const need=poExp(a)-poOrder(M,a.id);if(need<=0)continue;
-    const occ=poNb(M,a.id).map(n=>{const b=poAt(M,n.id);return Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI});
-    const free=[];ST_DIRS.forEach(([dx,dy],k)=>{if(a.x+dx>=0&&a.y+dy>=0&&!poAtXY(M,a.x+dx,a.y+dy)&&!M.texts.some(t=>Math.abs(t.x-a.x-dx)<.6&&Math.abs(t.y-a.y-dy)<.6))free.push(k)});
-    const orth=free.filter(k=>k%2===0);const cand=occ.length>=2&&orth.length>=need?orth:free;
-    const n=Math.min(need,cand.length);short+=need-n;if(!n)continue;
-    let best=null,be=Infinity;
-    for(const c of combos(cand,n)){const ang=c.map(k=>k*45),all=[...occ,...ang];let e=0;
-      for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++)e+=1/Math.max(angSep(all[i],all[j]),1);
-      e-=ang.reduce((t,x)=>t+occ.reduce((u,y)=>u+angSep(x,y),0),0)*1e-6+ang.filter(t=>t%90===0).length*1e-5+ang.filter(t=>t%180===0).length*1e-6;
-      if(e<be-1e-9){be=e;best=c}}
-    best.forEach(k=>{const h=poAdd(M,'H',a.x+ST_DIRS[k][0],a.y+ST_DIRS[k][1]);poLink(M,a,h)});
+    const occ=poNb(M,a.id).map(n=>gAng(poK(),a,poAt(M,n.id)));
+    const best=gFill(poK(),a,need,occ,(x,y)=>x>=0&&y>=0&&!poAtXY(M,x,y)&&!M.texts.some(t=>Math.abs(t.x-x)<.6&&Math.abs(t.y-y)<.6));short+=need-best.length;
+    best.forEach(q=>poLink(M,a,poAdd(M,'H',q.x,q.y)));
   }
   return short;
 }
@@ -157,7 +148,8 @@ function poGen(){const M=poEmpty(),R=poRecipe(),k=pst.not==='brk'?1:Math.max(1,M
   if(R.unit.some(n=>['COOCH3','C6H5'].includes(n.up)||['COOCH3','C6H5'].includes(n.dn)))M.sx=1.6;
   pst.M=M;pst.sel=null;pst.as=null;pst.name=pst.show==='mono'?R.mons.map(m=>m.name).join(' en '):R.poly;
 }
-function poLoadMech(key){const m=PO_MECH[key];if(!m)return;const M=poEmpty();
+function poLoadMech(key){const m=PO_MECH[key];if(!m)return;pst.grid='square';   // de mechanismen zijn voor het rechte rooster getekend
+  const M=poEmpty();
   const ids=m.at.map(([el,x,y,ex])=>{const e=ex?clone(ex):{};delete e.to;return poAdd(M,el,x,y,e).id});
   m.at.forEach(([,,,ex],i)=>{if(ex&&ex.to!=null)M.bonds.push({a:ids[ex.to],b:ids[i],o:1})});
   (m.b?m.b.split(','):[]).forEach(t=>{const r=t.trim().match(/^(\d+)([-=#])(\d+)$/);if(r)M.bonds.push({a:ids[+r[1]],b:ids[+r[3]],o:{'-':1,'=':2,'#':3}[r[2]]})});
@@ -180,8 +172,8 @@ function poCheck(M){const w=[],bad=new Set();
 }
 
 /* ---------- Tekenen ---------- */
-function poPos(M){const P=new Map();M.atoms.forEach(a=>P.set(a.id,{x:a.x,y:a.y}));
-  M.atoms.forEach(a=>{if(!poTermH(M,a))return;const p=poAt(M,poNb(M,a.id)[0].id);
+function poPos(M){const P=new Map(),k=poK();M.atoms.forEach(a=>P.set(a.id,gPos(k,a.x,a.y)));
+  if(k==='square')M.atoms.forEach(a=>{if(!poTermH(M,a))return;const p=poAt(M,poNb(M,a.id)[0].id);
     if(a.x!==p.x&&a.y!==p.y)P.set(a.id,{x:p.x+(a.x-p.x)*.75,y:p.y+(a.y-p.y)*.75})});
   return P}
 const poWave=(x1,y1,x2,y2,amp,n)=>{const L=Math.hypot(x2-x1,y2-y1),ux=(x2-x1)/L,uy=(y2-y1)/L,nx=-uy,ny=ux;let d=`M${r1(x1)} ${r1(y1)}`;
@@ -213,10 +205,10 @@ function poDraw(M,o){
   // Editor: selectie, foute atomen, begin van een pijl
   if(o.ed){const sel=o.ed.sel&&at(o.ed.sel);
     if(sel){const p=P.get(sel.id);s+=`<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="${r1(F*.95)}" fill="#e1ebfb" stroke="#1f5fbf" stroke-width="1.5"/>`;
-      if(o.ed.tool==='draw')ST_DIRS.forEach(([dx,dy])=>{const x=sel.x+dx,y=sel.y+dy;if(x>=0&&y>=0&&!poAtXY(M,x,y))s+=`<circle cx="${x*SX}" cy="${y*S}" r="4.5" fill="#1f5fbf" opacity=".45"/>`})}
+      if(o.ed.tool==='draw')gNbs(poK(),sel.x,sel.y).forEach(([x,y])=>{if(x>=0&&y>=0&&!poAtXY(M,x,y)){const q=gPos(poK(),x,y);s+=`<circle cx="${r1(q.x*SX)}" cy="${r1(q.y*S)}" r="4.5" fill="#1f5fbf" opacity=".45"/>`}})}
     o.ed.bad.forEach(id=>{const p=P.get(id);if(p)s+=`<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="${r1(F*.85)}" fill="none" stroke="#d9480f" stroke-width="1.5" stroke-dasharray="3 2.5"/>`})}
   // Kaders: herhalende eenheid en het deel dat als water afsplitst
-  M.boxes.forEach(b=>{if(hid(b))return;const x0=b.x0*SX,y0=b.y0*S,x1=b.x1*SX,y1=b.y1*S;
+  M.boxes.forEach(b=>{if(hid(b))return;const x0=b.x0*poTX()*SX,y0=b.y0*S,x1=b.x1*poTX()*SX,y1=b.y1*S;
     s+=`<rect x="${r1(x0)}" y="${r1(y0)}" width="${r1(x1-x0)}" height="${r1(y1-y0)}" rx="6" fill="none" stroke="#000" stroke-width="1.2" stroke-dasharray="6 4"${fade(b)}/>`;ext(x0,y0,x1,y1)});
   if(o.split){const grp={};M.atoms.forEach(a=>{if(a.w&&L.has(a.id)&&!hid(a))(grp[a.w]=grp[a.w]||[]).push(a)});
     Object.values(grp).forEach(g=>{let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
@@ -258,6 +250,7 @@ function poDraw(M,o){
     ext(p.x-l.left,p.y-F*.6,p.x+l.right,p.y+F*.6);if(hid(a))return;const fd=fade(a);
     if(!l.blank)s+=fd?`<g${fd}>${fmt(l.txt,p.x+l.dx,p.y+F*.36,F,l.anchor)}</g>`:fmt(l.txt,p.x+l.dx,p.y+F*.36,F,l.anchor);
     if(l.right>l.left+2)occ.push(0);if(l.left>l.right+2)occ.push(180);
+    if(a.chg)occ.push(-45);   // plek voor de lading rechtsboven vrijhouden
     let lpd=[];const ve=ST_VE[a.el];
     if(o.lp!=='none'&&!o.grouped&&ve){const e=ve-poOrder(M,id)-(a.rad||0)+(a.chg==='−'?1:a.chg==='+'?-1:0),n=Math.floor(e/2);if(n>0&&n<=4)lpd=freeDirs(occ,n,25)}
     lpd.forEach(d=>{const t=d*Math.PI/180,r=away(l,t,F*.32),cx=p.x+r*Math.cos(t),cy=p.y+r*Math.sin(t),nx=-Math.sin(t),ny=Math.cos(t);
@@ -275,7 +268,7 @@ function poDraw(M,o){
       const tx=letters?letters[mi%26]:String(mi+1),fs=F*.78;
       s+=`<text x="${r1(cx)}" y="${r1(cy+fs*.35)}" font-size="${r1(fs)}" font-style="italic" text-anchor="middle" ${HALO}>${tx}</text>`;ext(cx-fs*.5,cy-fs*.6,cx+fs*.5,cy+fs*.6)}});
   // Losse tekst: +, →, n, H₂O, licht …
-  M.texts.forEach(t=>{const x=t.x*SX,y=t.y*S,fs=t.sm?F*.7:F;
+  M.texts.forEach(t=>{const x=t.x*poTX()*SX,y=t.y*S,fs=t.sm?F*.7:F;
     if(t.t==='→'){const w=S*1.25;ext(x-w/2,y-F*.4,x+w/2,y+F*.4);if(hid(t))return;
       s+=`<g${fade(t)}><line x1="${r1(x-w/2)}" y1="${r1(y)}" x2="${r1(x+w/2-F*.4)}" y2="${r1(y)}" stroke="#000" stroke-width="${sw}"/><polygon points="${r1(x+w/2)},${r1(y)} ${r1(x+w/2-F*.55)},${r1(y-F*.22)} ${r1(x+w/2-F*.55)},${r1(y+F*.22)}"/></g>`;return}
     const w=textW(t.t,fs),x0=t.al==='s'?x:x-w/2;ext(x0,y-fs*.6,x0+w,y+fs*.6);if(hid(t))return;
@@ -284,7 +277,7 @@ function poDraw(M,o){
   const hit=[];
   const ept=(e,start)=>{if(e.t==='a'){const p=P.get(e.id);if(!p)return null;if(start&&DOT.has(e.id))return{x:DOT.get(e.id).x,y:DOT.get(e.id).y,trim:F*.2};return{x:p.x,y:p.y,trim:F*.62}}
     if(e.t==='b'){const a=P.get(e.a),b=P.get(e.b);if(!a||!b)return null;return{x:(a.x+b.x)/2,y:(a.y+b.y)/2,trim:start?F*.12:F*.2}}
-    return{x:e.x*SX,y:e.y*S,trim:F*.1}};
+    const q=gPos(poK(),e.x,e.y);return{x:q.x*SX,y:q.y*S,trim:F*.1}};
   M.arrows.forEach(r=>{const A=ept(r.s,1),Bp=ept(r.e,0);if(!A||!Bp)return;
     const dx=Bp.x-A.x,dy=Bp.y-A.y,len=Math.hypot(dx,dy)||1,mx=(A.x+Bp.x)/2,my=(A.y+Bp.y)/2;
     const bulge=(r.side||1)*Math.max(len*.42,S*.42),cx=mx+dy/len*bulge,cy=my-dx/len*bulge;
@@ -322,8 +315,8 @@ function buildPO(){poWarn();return poSVG(poOpt())}
 /* ---------- Editor ---------- */
 function poGrid(){const M=pst.M;let mx=0,my=0;M.atoms.forEach(a=>{mx=Math.max(mx,a.x);my=Math.max(my,a.y)});M.texts.forEach(t=>{mx=Math.max(mx,Math.ceil(t.x)+(t.al==='s'?2:0));my=Math.max(my,Math.ceil(t.y))});
   return{GX:Math.max(16,mx+3),GY:Math.max(9,my+3)}}
-function poView(){const bad=poWarn(),E=PO_E,ex=pst.M.sx||1,{GX,GY}=poGrid(),W=PO_M*2+(GX-1)*E*ex,H=PO_M*2+(GY-1)*E;let g='';
-  for(let y=0;y<GY;y++)for(let x=0;x<GX;x++)g+=`<circle cx="${r1(x*E*ex)}" cy="${y*E}" r="1.6" fill="#c3cad5"/>`;
+function poView(){const bad=poWarn(),E=PO_E,ex=pst.M.sx||1,k=poK(),{GX,GY}=poGrid(),W=PO_M*2+gPos(k,GX-1,0).x*E*ex,H=PO_M*2+(GY-(k==='hex'?.5:1))*E;let g='';
+  for(let y=0;y<GY;y++)for(let x=0;x<GX;x++){const q=gPos(k,x,y);g+=`<circle cx="${r1(q.x*E*ex)}" cy="${r1(q.y*E)}" r="1.6" fill="#c3cad5"/>`}
   const D=poDraw(pst.M,{S:E,F:15,grouped:false,hMode:'show',lp:pst.lp,marks:true,markStyle:pst.markStyle,endSt:pst.endSt,split:pst.split==='on',ed:{sel:pst.sel,bad,tool:pst.tool,as:pst.as}});
   poView.hit=D.hit;
   return svgWrap(W,H,`<g transform="translate(${PO_M},${PO_M})">${g}${D.s}</g>`).replace('<svg ','<svg style="cursor:crosshair;touch-action:manipulation" role="img" aria-label="Tekenvlak" ');
@@ -336,9 +329,9 @@ function poClickAt(x,y){const M=pst.M,P=poPos(M);
   let hitA=null,d0=.4;M.atoms.forEach(a=>{const p=P.get(a.id),d=Math.hypot(p.x-x,p.y-y);if(d<d0){d0=d;hitA=a}});
   let hitR=null;if(!hitA&&poView.hit){let r0=.25;poView.hit.forEach(h=>h.pts.forEach(p=>{const d=Math.hypot(p.x/(PO_E*(M.sx||1))-x,p.y/PO_E-y);if(d<r0){r0=d;hitR=h.r}}))}
   let hitB=null;if(!hitA&&!hitR){let b0=.2;M.bonds.forEach(b=>{const d=segDist(x,y,P.get(b.a),P.get(b.b));if(d<b0){b0=d;hitB=b}})}
-  let hitT=null;if(!hitA&&!hitR&&!hitB){let t0=.45;M.texts.forEach(t=>{const d=Math.hypot(t.x-x,t.y-y);if(d<t0){t0=d;hitT=t}})}
-  const gx=Math.round(x),gy=Math.round(y);
-  const pt=!hitA&&!hitB&&!hitR&&!hitT&&Math.hypot(gx-x,gy-y)<.45&&gx>=0&&gy>=0&&!poAtXY(M,gx,gy)?{x:gx,y:gy}:null;
+  let hitT=null;if(!hitA&&!hitR&&!hitB){let t0=.45;M.texts.forEach(t=>{const d=Math.hypot(t.x*poTX()-x,t.y-y);if(d<t0){t0=d;hitT=t}})}
+  const n=gNear(poK(),x,y),gx=n.x,gy=n.y;
+  const pt=!hitA&&!hitB&&!hitR&&!hitT&&n.d<.45&&gx>=0&&gy>=0&&!poAtXY(M,gx,gy)?{x:gx,y:gy}:null;
   return poClick({a:hitA,b:hitB,r:hitR,t:hitT,pt})}
 function poClick(h){const M=pst.M,t=pst.tool;
   if(t==='erase'){poSave();if(h.a)poDel(M,h.a.id);else if(h.r)M.arrows=M.arrows.filter(x=>x!==h.r);else if(h.b)poDelBond(M,h.b);else if(h.t)M.texts=M.texts.filter(x=>x!==h.t);else{poHist.pop();return false}return}
@@ -365,13 +358,15 @@ function poClick(h){const M=pst.M,t=pst.tool;
   if(h.r||h.t)return false;
   if(h.b){poSave();h.b.o=h.b.o%3+1;return}
   if(h.pt){poSave();const s=pst.sel&&poAt(M,pst.sel);const n=poAdd(M,pst.el,h.pt.x,h.pt.y);
-    if(s&&Math.max(Math.abs(s.x-n.x),Math.abs(s.y-n.y))===1)poLink(M,s,n);
+    if(s&&gAdj(poK(),s,n))poLink(M,s,n);
     pst.sel=(n.el==='H'||poPseudo(n.el)||stVal(n.el)===1&&ST_GRP[n.el])&&s?s.id:n.id;return}
   if(h.a){if(pst.sel===h.a.id){pst.sel=null;return}const s=pst.sel&&poAt(M,pst.sel);
-    if(s&&Math.max(Math.abs(s.x-h.a.x),Math.abs(s.y-h.a.y))===1&&!poBond(M,s.id,h.a.id)){poSave();poLink(M,s,h.a)}
+    if(s&&gAdj(poK(),s,h.a)&&!poBond(M,s.id,h.a.id)){poSave();poLink(M,s,h.a)}
     pst.sel=h.a.id;return}
   pst.sel=null;
 }
+// Wissel van rooster: atomen houden hun roosterpunt; losse H-atomen worden opnieuw geplaatst
+function poSetGrid(g){if(g===poK())return;poSave();const M=pst.M,hs=M.atoms.filter(a=>poTermH(M,a));hs.forEach(h=>poDel(M,h.id));pst.grid=g;if(hs.length)poFillH(M);pst.sel=null;pst.as=null}
 function poSetEl(el){pst.el=el;const a=pst.sel&&poAt(pst.M,pst.sel);if(a&&a.el!==el){poSave();a.el=el}}
 
 /* ---------- Paneel ---------- */
@@ -402,6 +397,7 @@ function poPanel(){const t=pst.tool,sel=pst.sel&&poAt(pst.M,pst.sel),cond=pst.pt
     text:'Typ hieronder een tekst en klik op een leeg punt. Gebruik _ voor subscript (H_2O). Klik op een tekst om hem weg te halen.',
     mark:'Klik op een atoom om er een letter bij te zetten. Nog een keer klikken haalt de letter weg.'}[t];
   h+=`<div class="sec"><h3>Bewerken</h3>
+    <div class="row"><span class="lab">Rooster</span><div class="seg" role="group">${[['square','Recht'],['hex','Zeshoekig (zigzag, ringen)']].map(([v,l])=>`<button type="button" data-act="grid" data-val="${v}" aria-pressed="${poK()===v}">${l}</button>`).join('')}</div></div>
     <div class="row"><span class="lab">Gereedschap</span>${seg('tool',[['draw','Tekenen'],['erase','Gum'],['arrow','Pijl'],['rad','Radicaal •'],['chg','Lading'],['brk','Haakjes'],['text','Tekst'],['mark','Letters']],t)}</div>
     ${t==='draw'?`<div class="row"><span class="lab">Atoom${sel?' (verandert ook het gekozen atoom)':''}</span><div class="seg" role="group" style="flex-wrap:wrap">${PO_ELS.map(e=>`<button type="button" data-act="el" data-val="${e}" aria-pressed="${pst.el===e}" title="${PO_ELNAAM[e]||e}">${e}</button>`).join('')}</div></div>
     <div class="row"><span class="lab">Groep (in één keer, bijv. –OH)</span><div class="seg" role="group" style="flex-wrap:wrap">${Object.entries(ST_GRP).map(([k,g])=>`<button type="button" data-act="el" data-val="${k}" aria-pressed="${pst.el===k}" title="${g.n}">${stGrpBtn(k)} <small style="opacity:.75">${g.n}</small></button>`).join('')}</div></div>
@@ -443,6 +439,7 @@ const POLY={key:'sf.polymeer',st:()=>pst,build:buildPO,view:poView,panel:poPanel
     if(k==='tool'){pst.sel=null;pst.as=null}},
   act:(a,b)=>{
     if(a==='el')poSetEl(b.dataset.val);
+    if(a==='grid')poSetGrid(b.dataset.val);
     if(a==='useCustom'){const t=(pst.custom||'').trim();if(!t)return false;pst.el=t}   // alleen kiezen, het gekozen atoom blijft zoals het is
     if(a==='setCustom'){const t=(pst.custom||'').trim();if(!t)return false;poSetEl(t)}
     if(a==='fillH'){poSave();const n=poFillH(pst.M);if(n)poNote=`Er was geen plek voor ${n} H-atoom${n>1?'en':''}. Zet ${n>1?'die':'dat'} zelf neer.`}
