@@ -181,9 +181,10 @@ const poWave=(x1,y1,x2,y2,amp,n)=>{const L=Math.hypot(x2-x1,y2-y1),ux=(x2-x1)/L,
     d+=` Q${r1(x1+ux*L*t1+nx*amp*s*2)} ${r1(y1+uy*L*t1+ny*amp*s*2)} ${r1(x1+ux*L*t2)} ${r1(y1+uy*L*t2)}`}return d};
 // o: {S, F, grouped, hMode, lp, marks, markStyle, gname, endSt, brkSt, hideBl, ed}  → {s, B, hit}
 function poDraw(M,o){
-  const S=o.S,F=o.F,SX=S*Math.max(o.grouped?1.6:1,M.sx||1);let s='';const B={x0:Infinity,y0:Infinity,x1:-Infinity,y1:-Infinity};
+  const S=o.S,F=o.F,hx=poK()==='hex',fx=Math.max(o.grouped?(hx?1.3:1.6):1,M.sx||1),SX=S*fx,SY=hx?SX:S;   // zeshoekig: gelijk in beide richtingen uitrekken, anders wordt een ring plat
+  let s='';const B={x0:Infinity,y0:Infinity,x1:-Infinity,y1:-Infinity};
   const ext=(x0,y0,x1,y1)=>{B.x0=Math.min(B.x0,x0);B.y0=Math.min(B.y0,y0);B.x1=Math.max(B.x1,x1);B.y1=Math.max(B.y1,y1)};
-  const P=new Map([...poPos(M)].map(([id,p])=>[id,{x:p.x*SX,y:p.y*S}]));
+  const P=new Map([...poPos(M)].map(([id,p])=>[id,{x:p.x*SX,y:p.y*SY}]));
   const at=id=>poAt(M,id);
   // leeg te laten delen (toets): niet tekenen, wel ruimte houden; in de editor lichter tekenen
   const hid=x=>x&&x.bl&&o.hideBl;const fade=x=>x&&x.bl&&o.ed?' opacity=".35"':'';
@@ -205,10 +206,10 @@ function poDraw(M,o){
   // Editor: selectie, foute atomen, begin van een pijl
   if(o.ed){const sel=o.ed.sel&&at(o.ed.sel);
     if(sel){const p=P.get(sel.id);s+=`<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="${r1(F*.95)}" fill="#e1ebfb" stroke="#1f5fbf" stroke-width="1.5"/>`;
-      if(o.ed.tool==='draw')gNbs(poK(),sel.x,sel.y).forEach(([x,y])=>{if(x>=0&&y>=0&&!poAtXY(M,x,y)){const q=gPos(poK(),x,y);s+=`<circle cx="${r1(q.x*SX)}" cy="${r1(q.y*S)}" r="4.5" fill="#1f5fbf" opacity=".45"/>`}})}
+      if(o.ed.tool==='draw')gNbs(poK(),sel.x,sel.y).forEach(([x,y])=>{if(x>=0&&y>=0&&!poAtXY(M,x,y)){const q=gPos(poK(),x,y);s+=`<circle cx="${r1(q.x*SX)}" cy="${r1(q.y*SY)}" r="4.5" fill="#1f5fbf" opacity=".45"/>`}})}
     o.ed.bad.forEach(id=>{const p=P.get(id);if(p)s+=`<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="${r1(F*.85)}" fill="none" stroke="#d9480f" stroke-width="1.5" stroke-dasharray="3 2.5"/>`})}
   // Kaders: herhalende eenheid en het deel dat als water afsplitst
-  M.boxes.forEach(b=>{if(hid(b))return;const x0=b.x0*poTX()*SX,y0=b.y0*S,x1=b.x1*poTX()*SX,y1=b.y1*S;
+  M.boxes.forEach(b=>{if(hid(b))return;const x0=b.x0*poTX()*SX,y0=b.y0*SY,x1=b.x1*poTX()*SX,y1=b.y1*SY;
     s+=`<rect x="${r1(x0)}" y="${r1(y0)}" width="${r1(x1-x0)}" height="${r1(y1-y0)}" rx="6" fill="none" stroke="#000" stroke-width="1.2" stroke-dasharray="6 4"${fade(b)}/>`;ext(x0,y0,x1,y1)});
   if(o.split){const grp={};M.atoms.forEach(a=>{if(a.w&&L.has(a.id)&&!hid(a))(grp[a.w]=grp[a.w]||[]).push(a)});
     Object.values(grp).forEach(g=>{let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
@@ -236,7 +237,7 @@ function poDraw(M,o){
     if(wv){const q=wv==='a'?pa:pb,h=F*.62;   // golfje dwars over het open eind
       if(!hb)s+=`<path d="${poWave(q.x-nx*h,q.y-ny*h,q.x+nx*h,q.y+ny*h,F*.08,3)}" fill="none" stroke="#000" stroke-width="${sw}"${fd}/>`;ext(q.x-h,q.y-h,q.x+h,q.y+h)}});
   // Haakjes met n
-  M.brks.forEach(k=>{const pa=P.get(k.a),pb=P.get(k.b);if(!pa||!pb)return;const x=BX.get(k),y=(pa.y+pb.y)/2,h=(k.h||1.45)*S,t=F*.32*(k.s==='l'?1:-1);ext(x-F*.4,y-h,x+F*.4,y+h);
+  M.brks.forEach(k=>{const pa=P.get(k.a),pb=P.get(k.b);if(!pa||!pb)return;const x=BX.get(k),y=(pa.y+pb.y)/2,h=(k.h||1.45)*SY,t=F*.32*(k.s==='l'?1:-1);ext(x-F*.4,y-h,x+F*.4,y+h);
     if(hid(k))return;const fd=fade(k);
     s+=pst.brkSt==='('?`<path d="M${r1(x+t)} ${r1(y-h)} Q${r1(x-t*1.1)} ${r1(y)} ${r1(x+t)} ${r1(y+h)}" fill="none" stroke="#000" stroke-width="${sw}"${fd}/>`
       :`<path d="M${r1(x+t)} ${r1(y-h)} H${r1(x)} V${r1(y+h)} H${r1(x+t)}" fill="none" stroke="#000" stroke-width="${sw}"${fd}/>`;
@@ -268,7 +269,7 @@ function poDraw(M,o){
       const tx=letters?letters[mi%26]:String(mi+1),fs=F*.78;
       s+=`<text x="${r1(cx)}" y="${r1(cy+fs*.35)}" font-size="${r1(fs)}" font-style="italic" text-anchor="middle" ${HALO}>${tx}</text>`;ext(cx-fs*.5,cy-fs*.6,cx+fs*.5,cy+fs*.6)}});
   // Losse tekst: +, →, n, H₂O, licht …
-  M.texts.forEach(t=>{const x=t.x*poTX()*SX,y=t.y*S,fs=t.sm?F*.7:F;
+  M.texts.forEach(t=>{const x=t.x*poTX()*SX,y=t.y*SY,fs=t.sm?F*.7:F;
     if(t.t==='→'){const w=S*1.25;ext(x-w/2,y-F*.4,x+w/2,y+F*.4);if(hid(t))return;
       s+=`<g${fade(t)}><line x1="${r1(x-w/2)}" y1="${r1(y)}" x2="${r1(x+w/2-F*.4)}" y2="${r1(y)}" stroke="#000" stroke-width="${sw}"/><polygon points="${r1(x+w/2)},${r1(y)} ${r1(x+w/2-F*.55)},${r1(y-F*.22)} ${r1(x+w/2-F*.55)},${r1(y+F*.22)}"/></g>`;return}
     const w=textW(t.t,fs),x0=t.al==='s'?x:x-w/2;ext(x0,y-fs*.6,x0+w,y+fs*.6);if(hid(t))return;
@@ -277,7 +278,7 @@ function poDraw(M,o){
   const hit=[];
   const ept=(e,start)=>{if(e.t==='a'){const p=P.get(e.id);if(!p)return null;if(start&&DOT.has(e.id))return{x:DOT.get(e.id).x,y:DOT.get(e.id).y,trim:F*.2};return{x:p.x,y:p.y,trim:F*.62}}
     if(e.t==='b'){const a=P.get(e.a),b=P.get(e.b);if(!a||!b)return null;return{x:(a.x+b.x)/2,y:(a.y+b.y)/2,trim:start?F*.12:F*.2}}
-    const q=gPos(poK(),e.x,e.y);return{x:q.x*SX,y:q.y*S,trim:F*.1}};
+    const q=gPos(poK(),e.x,e.y);return{x:q.x*SX,y:q.y*SY,trim:F*.1}};
   M.arrows.forEach(r=>{const A=ept(r.s,1),Bp=ept(r.e,0);if(!A||!Bp)return;
     const dx=Bp.x-A.x,dy=Bp.y-A.y,len=Math.hypot(dx,dy)||1,mx=(A.x+Bp.x)/2,my=(A.y+Bp.y)/2;
     const bulge=(r.side||1)*Math.max(len*.42,S*.42),cx=mx+dy/len*bulge,cy=my-dx/len*bulge;
@@ -315,19 +316,19 @@ function buildPO(){poWarn();return poSVG(poOpt())}
 /* ---------- Editor ---------- */
 function poGrid(){const M=pst.M;let mx=0,my=0;M.atoms.forEach(a=>{mx=Math.max(mx,a.x);my=Math.max(my,a.y)});M.texts.forEach(t=>{mx=Math.max(mx,Math.ceil(t.x)+(t.al==='s'?2:0));my=Math.max(my,Math.ceil(t.y))});
   return{GX:Math.max(16,mx+3),GY:Math.max(9,my+3)}}
-function poView(){const bad=poWarn(),E=PO_E,ex=pst.M.sx||1,k=poK(),{GX,GY}=poGrid(),W=PO_M*2+gPos(k,GX-1,0).x*E*ex,H=PO_M*2+(GY-(k==='hex'?.5:1))*E;let g='';
-  for(let y=0;y<GY;y++)for(let x=0;x<GX;x++){const q=gPos(k,x,y);g+=`<circle cx="${r1(q.x*E*ex)}" cy="${r1(q.y*E)}" r="1.6" fill="#c3cad5"/>`}
+function poView(){const bad=poWarn(),E=PO_E,ex=pst.M.sx||1,k=poK(),ey=k==='hex'?ex:1,{GX,GY}=poGrid(),W=PO_M*2+gPos(k,GX-1,0).x*E*ex,H=PO_M*2+(GY-(k==='hex'?.5:1))*E*ey;let g='';
+  for(let y=0;y<GY;y++)for(let x=0;x<GX;x++){const q=gPos(k,x,y);g+=`<circle cx="${r1(q.x*E*ex)}" cy="${r1(q.y*E*ey)}" r="1.6" fill="#c3cad5"/>`}
   const D=poDraw(pst.M,{S:E,F:15,grouped:false,hMode:'show',lp:pst.lp,marks:true,markStyle:pst.markStyle,endSt:pst.endSt,split:pst.split==='on',ed:{sel:pst.sel,bad,tool:pst.tool,as:pst.as}});
   poView.hit=D.hit;
   return svgWrap(W,H,`<g transform="translate(${PO_M},${PO_M})">${g}${D.s}</g>`).replace('<svg ','<svg style="cursor:crosshair;touch-action:manipulation" role="img" aria-label="Tekenvlak" ');
 }
 function poPaperClick(e){const svg=e.currentTarget.querySelector('svg');if(!svg||!svg.getScreenCTM)return false;
   const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse());
-  return poClickAt((q.x-PO_M)/(PO_E*(pst.M.sx||1)),(q.y-PO_M)/PO_E)}
+  const ex=pst.M.sx||1;return poClickAt((q.x-PO_M)/(PO_E*ex),(q.y-PO_M)/(PO_E*(poK()==='hex'?ex:1)))}
 // Klik op roostercoördinaten (x, y): zoekt wat er ligt en geeft het door aan poClick
 function poClickAt(x,y){const M=pst.M,P=poPos(M);
   let hitA=null,d0=.4;M.atoms.forEach(a=>{const p=P.get(a.id),d=Math.hypot(p.x-x,p.y-y);if(d<d0){d0=d;hitA=a}});
-  let hitR=null;if(!hitA&&poView.hit){let r0=.25;poView.hit.forEach(h=>h.pts.forEach(p=>{const d=Math.hypot(p.x/(PO_E*(M.sx||1))-x,p.y/PO_E-y);if(d<r0){r0=d;hitR=h.r}}))}
+  let hitR=null;if(!hitA&&poView.hit){let r0=.25;poView.hit.forEach(h=>h.pts.forEach(p=>{const d=Math.hypot(p.x/(PO_E*(M.sx||1))-x,p.y/(PO_E*(poK()==='hex'?M.sx||1:1))-y);if(d<r0){r0=d;hitR=h.r}}))}
   let hitB=null;if(!hitA&&!hitR){let b0=.2;M.bonds.forEach(b=>{const d=segDist(x,y,P.get(b.a),P.get(b.b));if(d<b0){b0=d;hitB=b}})}
   let hitT=null;if(!hitA&&!hitR&&!hitB){let t0=.45;M.texts.forEach(t=>{const d=Math.hypot(t.x*poTX()-x,t.y-y);if(d<t0){t0=d;hitT=t}})}
   const n=gNear(poK(),x,y),gx=n.x,gy=n.y;

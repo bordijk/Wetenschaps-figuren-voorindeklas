@@ -172,3 +172,15 @@ test('ladingen en radicalen in de structuurformule-editor', () => {
   assert.ok(app.stCheck().w.some(t => t.includes('te veel')));
   s.tool = 'draw';
 });
+
+test('zeshoekig rooster gegroepeerd: de ring blijft een regelmatige zeshoek (niet platgedrukt)', () => {
+  app.stLoad('benzeen'); app.sst.view = 'grouped';
+  const svg = app.buildST(); app.sst.view = 'full';
+  // de zes C-labels (CH) liggen op een cirkel: alle afstanden tot het midden gelijk
+  const pts = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*text-anchor="start"[^>]*><tspan[^>]*>CH</g)].map(m => [+m[1], +m[2]]);
+  assert.equal(pts.length, 6);
+  const cx = pts.reduce((s, p) => s + p[0], 0) / 6, cy = pts.reduce((s, p) => s + p[1], 0) / 6;
+  const r = pts.map(p => Math.hypot(p[0] - cx, p[1] - cy));
+  assert.ok(Math.max(...r) - Math.min(...r) < 2, r.join(' '));
+  app.stSetGrid('square');
+});

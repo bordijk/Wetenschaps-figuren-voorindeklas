@@ -253,8 +253,9 @@ function stPos(){const P=new Map();sst.atoms.forEach(a=>P.set(a.id,gPos(sst.grid
 function stDraw(o){
   const S=o.S,F=o.F;let s='';const B={x0:Infinity,y0:Infinity,x1:-Infinity,y1:-Infinity};
   const ext=(x0,y0,x1,y1)=>{B.x0=Math.min(B.x0,x0);B.y0=Math.min(B.y0,y0);B.x1=Math.max(B.x1,x1);B.y1=Math.max(B.y1,y1)};
-  const SX=o.grouped?S*1.6:S;   // gegroepeerd: meer ruimte voor CH₃ en CH₂
-  const P=new Map([...stPos()].map(([id,p])=>[id,{x:p.x*SX,y:p.y*S}]));
+  // gegroepeerd: meer ruimte voor CH₃ en CH₂. Recht rooster: alleen breder; zeshoekig: in beide richtingen, anders wordt een ring plat
+  const SY=stHex()&&o.grouped?S*1.3:S,SX=stHex()?SY:o.grouped?S*1.6:S;
+  const P=new Map([...stPos()].map(([id,p])=>[id,{x:p.x*SX,y:p.y*SY}]));
   // Labels: welk atoom krijgt welke tekst, en hoe ver steekt die links en rechts uit
   const L=new Map();
   sst.atoms.forEach(a=>{const we=textW(a.el,F)/2,g=stLabG(a.el);
